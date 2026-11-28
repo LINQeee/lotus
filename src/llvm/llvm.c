@@ -57,6 +57,7 @@ int codegenProgram(const ProgramNode *program, bool debug, const char *irPath, c
     }
 
     optimizeCode();
+    verifyCode();
 
     char *error = NULL;
     if (irPath && LLVMPrintModuleToFile(cg->module, irPath, &error)) {
@@ -68,7 +69,10 @@ int codegenProgram(const ProgramNode *program, bool debug, const char *irPath, c
     if (outputBuildPath) return buildExecutable(outputBuildPath);
 
     LLVMExecutionEngineRef engine;
-    if (LLVMCreateExecutionEngineForModule(&engine, cg->module, &error)) {
+    struct LLVMMCJITCompilerOptions options;
+    LLVMInitializeMCJITCompilerOptions(&options, sizeof(options));
+    options.OptLevel = 3;
+    if (LLVMCreateMCJITCompilerForModule(&engine, cg->module, &options, sizeof(options), &error)) {
         fprintf(stderr, "JIT ERROR: %s\n", error);
         LLVMDisposeMessage(error);
         return 1;

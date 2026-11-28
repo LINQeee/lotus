@@ -80,7 +80,7 @@ LLVMTargetMachineRef getTargetMachine() {
     }
 
     LLVMTargetMachineRef targetMachine =
-        LLVMCreateTargetMachine(target, triple, "", "", LLVMCodeGenLevelDefault, LLVMRelocPIC, LLVMCodeModelDefault);
+        LLVMCreateTargetMachine(target, triple, "", "", LLVMCodeGenLevelAggressive, LLVMRelocPIC, LLVMCodeModelDefault);
 
     LLVMTargetDataRef dataLayout = LLVMCreateTargetDataLayout(targetMachine);
     LLVMSetModuleDataLayout(cg->module, dataLayout);
