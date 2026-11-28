@@ -1,9 +1,10 @@
-#include "../expression/native_caller.h"
-#include "../expression/objects.h"
 #include <llvm-c/Core.h>
 #include <stdlib.h>
 #include <stdbool.h>
+#include <llvm-c/Types.h>
 
+#include "../expression/native_caller.h"
+#include "../expression/objects.h"
 #include "../../../utils/cutils.h"
 #include "../../llvm.h"
 #include "../../utils/llvm_extension.h"
@@ -15,7 +16,6 @@
 #include "../../var_manager.h"
 #include "../../../parser/parser.h"
 #include "../../../lexer/lexer.h"
-#include <llvm-c/Types.h>
 
 static void generateScopedNode(const Node *node) {
     int previousVarsCount = cg->varsCount;
@@ -31,6 +31,7 @@ typedef struct {
     LLVMValueRef step;
     LLVMValueRef descending;
     LLVMValueRef nonempty;
+    bool unitStep;
 } LLVMRange;
 
 static LLVMValueRef buildRangeCondition(LLVMValueRef start, LLVMValueRef end, LLVMValueRef descending) {
@@ -41,6 +42,7 @@ static LLVMValueRef buildRangeCondition(LLVMValueRef start, LLVMValueRef end, LL
 
 static LLVMRange generateRange(const ForNode *node) {
     LLVMRange range;
+    range.unitStep = !node->step;
     range.start = generateExpression(node->start);
     range.end = generateExpression(node->end);
     range.type = LLVMTypeOf(range.start);
@@ -85,6 +87,21 @@ static LLVMValueRef createRangeVariable(const IdentifierNode *variable, const LL
 static void generateRangeStep(const LLVMRange *range, LLVMValueRef storage, LLVMBasicBlockRef bodyBlock,
                               LLVMBasicBlockRef exitBlock) {
     LLVMValueRef current = LLVMBuildLoad2(cg->builder, range->type, storage, "range.current");
+    if (range->unitStep) {
+        // An entered unit-step range has representable last and next values
+        LLVMValueRef end = LLVMBuildTrunc(cg->builder, range->end, range->type, "range.end");
+        LLVMValueRef forward = LLVMBuildICmp(cg->builder, LLVMIntSLT, current, end, "range.forward");
+        LLVMValueRef backward = LLVMBuildICmp(cg->builder, LLVMIntSGT, current, end, "range.backward");
+        LLVMValueRef more = LLVMBuildSelect(cg->builder, range->descending, backward, forward, "range.more");
+        LLVMBasicBlockRef advanceBlock = LLVMAppendBlock("for.advance");
+        LLVMBuildCondBr(cg->builder, more, advanceBlock, exitBlock);
+        LLVMMoveBuilderToEnd(advanceBlock);
+        LLVMValueRef step = LLVMBuildTrunc(cg->builder, range->step, range->type, "range.step");
+        LLVMValueRef next = LLVMBuildNSWAdd(cg->builder, current, step, "range.next");
+        LLVMBuildStore(cg->builder, next, storage);
+        LLVMBuildBr(cg->builder, bodyBlock);
+        return;
+    }
     current = LLVMBuildSExt(cg->builder, current, LLVMTypeOf(range->step), "range.wide_current");
     LLVMValueRef next = LLVMBuildAdd(cg->builder, current, range->step, "range.next");
     LLVMValueRef more = buildRangeCondition(next, range->end, range->descending);
