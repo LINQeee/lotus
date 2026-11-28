@@ -1,7 +1,11 @@
 #include <string.h>
+#include <stddef.h>
 #include <llvm-c/Types.h>
 #include <llvm-c/Core.h>
+#include <stdbool.h>
 
+#include "internal/array_runtime.h"
+#include "lotus.h"
 #include "../../utils/llvm_extension.h"
 #include "native_caller.h"
 #include "objects.h"
@@ -28,16 +32,96 @@ static LLVMValueRef nativeCall(const char *name, LLVMValueRef *args, unsigned co
 
 LLVMValueRef callArrayCreate(LLVMValueRef size, Type *elementType) {
     LLVMValueRef args[] = {size, LLVMConstInt(cg->i32Type, toNativeType(elementType), 0)};
-    return nativeCall("_arrayCreate", args, 2);
+    LLVMValueRef array = nativeCall("_arrayCreate", args, 2);
+    // The runtime returns exactly the requested length or terminates
+    LLVMValueRef length = callArrayLength(array);
+    LLVMValueRef matches = LLVMBuildICmp(cg->builder, LLVMIntEQ, length, size, "array.size");
+    unsigned id = LLVMLookupIntrinsicID("llvm.assume", 11);
+    LLVMValueRef assume = LLVMGetIntrinsicDeclaration(cg->module, id, NULL, 0);
+    LLVMBuildCall2(cg->builder, LLVMGlobalGetValueType(assume), assume, &matches, 1, "");
+    return array;
 }
 
-LLVMValueRef callArrayAt(LLVMValueRef array, LLVMValueRef index) {
-    LLVMValueRef args[] = {array, index};
-    return nativeCall("_arrayAt", args, 2);
+static LLVMValueRef byteOffset(LLVMValueRef value, size_t offset) {
+    LLVMValueRef index = LLVMConstInt(cg->i64Type, offset, false);
+    return LLVMBuildInBoundsGEP2(cg->builder, cg->i8Type, value, &index, 1, "address");
 }
 
 LLVMValueRef callArrayLength(LLVMValueRef array) {
-    return nativeCall("_arrayLength", &array, 1);
+    LLVMValueRef address = byteOffset(array, offsetof(LotusArray, length));
+    LLVMValueRef length = LLVMBuildLoad2(cg->builder, cg->i32Type, address, "array.length");
+    LLVMMetadataRef bounds[] = {LLVMValueAsMetadata(LLVMConstInt(cg->i32Type, 0, false)),
+                                LLVMValueAsMetadata(LLVMConstInt(cg->i32Type, 2147483648ULL, false))};
+    LLVMSetMetadata(length, LLVMGetMDKindIDInContext(cg->context, "range", 5),
+                    LLVMMetadataAsValue(cg->context, LLVMMDNodeInContext2(cg->context, bounds, 2)));
+    return length;
+}
+
+LLVMValueRef callArrayAt(LLVMValueRef array, LLVMValueRef index, Type *elementType) {
+    LLVMValueRef length = callArrayLength(array);
+    LLVMValueRef valid = LLVMBuildICmp(cg->builder, LLVMIntULT, index, length, "index.valid");
+    LLVMBasicBlockRef failed = LLVMAppendBlock("index.failed");
+    LLVMBasicBlockRef ready = LLVMAppendBlock("index.ready");
+    LLVMBuildCondBr(cg->builder, valid, ready, failed);
+    LLVMMoveBuilderToEnd(failed);
+    LLVMValueRef args[] = {array, index};
+    nativeCall("_arrayAt", args, 2);
+    LLVMBuildUnreachable(cg->builder);
+    LLVMMoveBuilderToEnd(ready);
+    LLVMValueRef data = byteOffset(array, offsetof(LotusArray, data));
+    LLVMValueRef wideIndex = LLVMBuildZExt(cg->builder, index, cg->i64Type, "index");
+    return LLVMBuildInBoundsGEP2(cg->builder, convertType(elementType), data, &wideIndex, 1, "array.address");
+}
+
+static LLVMValueRef memoryRetain[2];
+static LLVMValueRef memoryRelease[2];
+static LLVMTypeRef memoryFunctionType;
+
+void prepareMemoryCodegen(void) {
+    LLVMTypeRef pointer = LLVMPointerType(cg->i8Type, 0);
+    memoryFunctionType = LLVMFunctionType(cg->voidType, &pointer, 1, false);
+    for (int string = 0; string < 2; string++) {
+        for (int release = 0; release < 2; release++) {
+            const char *name = string ? (release ? "$string.release" : "$string.retain")
+                                      : (release ? "$array.release" : "$array.retain");
+            LLVMValueRef fn = LLVMAddFunction(cg->module, name, memoryFunctionType);
+            LLVMSetLinkage(fn, LLVMInternalLinkage);
+            unsigned kind = LLVMGetEnumAttributeKindForName("alwaysinline", 12);
+            LLVMAddAttributeAtIndex(fn, LLVMAttributeFunctionIndex, LLVMCreateEnumAttribute(cg->context, kind, 0));
+            (release ? memoryRelease : memoryRetain)[string] = fn;
+            LLVMBasicBlockRef entry = LLVMAppendBasicBlockInContext(cg->context, fn, "entry");
+            LLVMBasicBlockRef update = LLVMAppendBasicBlockInContext(cg->context, fn, "update");
+            LLVMBasicBlockRef done = LLVMAppendBasicBlockInContext(cg->context, fn, "done");
+            LLVMPositionBuilderAtEnd(cg->builder, entry);
+            LLVMValueRef value = LLVMGetParam(fn, 0);
+            LLVMValueRef address = byteOffset(value, string ? offsetof(LotusString, references) : 0);
+            LLVMValueRef count = LLVMBuildLoad2(cg->builder, cg->i64Type, address, "references");
+            LLVMValueRef one = LLVMConstInt(cg->i64Type, 1, false);
+            if (string) {
+                LLVMBasicBlockRef live = LLVMAppendBasicBlockInContext(cg->context, fn, "live");
+                LLVMBuildCondBr(cg->builder, LLVMBuildIsNull(cg->builder, count, "static.string"), done, live);
+                LLVMPositionBuilderAtEnd(cg->builder, live);
+            }
+            if (release) {
+                LLVMBasicBlockRef destroy = LLVMAppendBasicBlockInContext(cg->context, fn, "destroy");
+                LLVMBuildCondBr(cg->builder, LLVMBuildICmp(cg->builder, LLVMIntEQ, count, one, "last"), destroy,
+                                update);
+                LLVMPositionBuilderAtEnd(cg->builder, destroy);
+                const char *destroyName = string ? "_stringRelease" : "_arrayRelease";
+                LLVMValueRef destructor = LLVMGetNamedFunction(cg->module, destroyName);
+                if (!destructor) destructor = LLVMAddFunction(cg->module, destroyName, memoryFunctionType);
+                LLVMBuildCall2(cg->builder, memoryFunctionType, destructor, &value, 1, "");
+                LLVMBuildBr(cg->builder, done);
+            } else LLVMBuildBr(cg->builder, update);
+            LLVMPositionBuilderAtEnd(cg->builder, update);
+            LLVMValueRef next = release ? LLVMBuildSub(cg->builder, count, one, "remaining")
+                                        : LLVMBuildAdd(cg->builder, count, one, "retained");
+            LLVMBuildStore(cg->builder, next, address);
+            LLVMBuildBr(cg->builder, done);
+            LLVMPositionBuilderAtEnd(cg->builder, done);
+            LLVMBuildRetVoid(cg->builder);
+        }
+    }
 }
 
 LLVMValueRef callStringEquals(LLVMValueRef left, LLVMValueRef right) {
@@ -52,14 +136,16 @@ LLVMValueRef callStringConcat(LLVMValueRef left, LLVMValueRef right) {
 
 void retainIfNeeded(Type *type, LLVMValueRef value) {
     if (isClassType(type)) retainObject(type, value);
-    else if (type == stringType) nativeCall("_stringRetain", &value, 1);
-    else if (isArrayType(type) || type->kind == TYPE_ANY_ARRAY) nativeCall("_arrayRetain", &value, 1);
+    else if (isMemoryType(type))
+        LLVMBuildCall2(cg->builder, memoryFunctionType, memoryRetain[type == stringType], &value, 1, "");
 }
 
 void releaseIfNeeded(Type *type, LLVMValueRef value) {
     if (isClassType(type)) releaseObject(type, value);
-    else if (type == stringType) nativeCall("_stringRelease", &value, 1);
-    else if (isArrayType(type) || type->kind == TYPE_ANY_ARRAY) nativeCall("_arrayRelease", &value, 1);
+    else if (isMemoryType(type)) {
+        findNative(type == stringType ? "_stringRelease" : "_arrayRelease");
+        LLVMBuildCall2(cg->builder, memoryFunctionType, memoryRelease[type == stringType], &value, 1, "");
+    }
 }
 
 static LLVMValueRef buildLotusValue(Type *type, LLVMValueRef value) {

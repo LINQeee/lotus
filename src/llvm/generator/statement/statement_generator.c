@@ -119,8 +119,8 @@ static void generateArrayFor(const ForNode *node) {
     LLVMValueRef more = LLVMBuildICmp(cg->builder, LLVMIntSLT, current, length, "array.more");
     LLVMBuildCondBr(cg->builder, more, bodyBlock, exitBlock);
     LLVMMoveBuilderToEnd(bodyBlock);
-    LLVMValueRef address = callArrayAt(array, current);
     Type *elementType = node->variable->base.dataType;
+    LLVMValueRef address = callArrayAt(array, current, elementType);
     LLVMValueRef value = LLVMBuildLoad2(cg->builder, convertType(elementType), address, "array.element");
     retainIfNeeded(elementType, value);
     createLoopStorage(node->variable->name, elementType, value);

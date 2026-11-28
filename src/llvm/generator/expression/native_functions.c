@@ -113,5 +113,10 @@ void prepareNativeFunction(const LotusFunctionInfo *info) {
 
     native->llvmFunction = LLVMAddFunction(cg->module, native->name, fnType);
 
+    if (!strcmp(info->name, "_arrayCreate")) {
+        unsigned kind = LLVMGetEnumAttributeKindForName("noalias", 7);
+        LLVMAddAttributeAtIndex(native->llvmFunction, LLVMAttributeReturnIndex,
+                                LLVMCreateEnumAttribute(cg->context, kind, 0));
+    }
     typeCheckerAddNativeFunction(info->name, native->returnType, native->args, info->argc, info->variadic);
 }

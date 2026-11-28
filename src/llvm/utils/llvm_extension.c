@@ -1,4 +1,5 @@
 #include "../generator/expression/objects.h"
+#include "../generator/expression/native_caller.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <llvm-c/Analysis.h>
@@ -38,6 +39,7 @@ LLVMValueRef createEntryAlloca(LLVMTypeRef type, const char *name) {
 }
 
 void createMainFunctionAndGenerateCode(const ProgramNode *program) {
+    prepareMemoryCodegen();
     prepareObjectCodegen();
     collectFunctions((const Node *)program);
 

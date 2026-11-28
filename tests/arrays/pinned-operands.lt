@@ -1,0 +1,16 @@
+// expect: "20\n40\n30\n40\n"
+// runtime: "memory"
+
+int[] values = [10, 20]
+
+fn replace(): int {
+    values = [30, 40]
+    return 1
+}
+
+print(values[replace()])
+print(values[1])
+
+values[0] = replace()
+print(values[0])
+print(values[1])

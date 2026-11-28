@@ -6,7 +6,8 @@
 
 LLVMValueRef generateNativeCall(const CallNode *node);
 LLVMValueRef callArrayCreate(LLVMValueRef size, Type *elementType);
-LLVMValueRef callArrayAt(LLVMValueRef array, LLVMValueRef index);
+void prepareMemoryCodegen(void);
+LLVMValueRef callArrayAt(LLVMValueRef array, LLVMValueRef index, Type *elementType);
 LLVMValueRef callArrayLength(LLVMValueRef array);
 LLVMValueRef callStringEquals(LLVMValueRef left, LLVMValueRef right);
 LLVMValueRef callStringConcat(LLVMValueRef left, LLVMValueRef right);

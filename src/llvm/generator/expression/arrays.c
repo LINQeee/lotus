@@ -1,13 +1,15 @@
-#include "native_caller.h"
 #include <stddef.h>
 #include <llvm-c/Types.h>
+#include <llvm-c/Core.h>
+#include <stdbool.h>
+
+#include "native_caller.h"
 #include "../../types.h"
 #include "../../../parser/parser.h"
 #include "arrays.h"
 #include "expression_generator.h"
 #include "native_functions.h"
 #include "../../llvm.h"
-#include <llvm-c/Core.h>
 
 LLVMValueRef generateArray(const ArrayNode *node) {
     Type *elementType = fromArrayType(node->base.dataType);
@@ -15,17 +17,19 @@ LLVMValueRef generateArray(const ArrayNode *node) {
     LLVMValueRef array = callArrayCreate(size, elementType);
     for (size_t i = 0; i < node->itemsCount; i++) {
         LLVMValueRef value = generateExpression(node->items[i]);
-        LLVMValueRef address = callArrayAt(array, LLVMConstInt(cg->i32Type, i, 0));
+        LLVMValueRef address = callArrayAt(array, LLVMConstInt(cg->i32Type, i, 0), elementType);
         LLVMBuildStore(cg->builder, value, address);
     }
     return array;
 }
 
 LLVMValueRef generateIndex(const IndexNode *node) {
-    LLVMValueRef array = generateExpression(node->array);
+    bool owned = true;
+    bool borrow = isPureExpression(node->index) && (!node->value || isPureExpression(node->value));
+    LLVMValueRef array = borrow ? generateBorrowedExpression(node->array, &owned) : generateExpression(node->array);
     LLVMValueRef index = generateExpression(node->index);
-    LLVMValueRef address = callArrayAt(array, index);
     Type *elementType = node->base.dataType;
+    LLVMValueRef address = callArrayAt(array, index, elementType);
     LLVMTypeRef llvmElementType = convertType(elementType);
     LLVMValueRef value;
     if (node->value) {
@@ -40,13 +44,14 @@ LLVMValueRef generateIndex(const IndexNode *node) {
         value = LLVMBuildLoad2(cg->builder, llvmElementType, address, "array.item");
         retainIfNeeded(elementType, value);
     }
-    releaseIfNeeded(node->array->dataType, array);
+    if (owned) releaseIfNeeded(node->array->dataType, array);
     return value;
 }
 
 LLVMValueRef generateLength(const LengthNode *node) {
-    LLVMValueRef array = generateExpression(node->array);
+    bool owned;
+    LLVMValueRef array = generateBorrowedExpression(node->array, &owned);
     LLVMValueRef length = callArrayLength(array);
-    releaseIfNeeded(node->array->dataType, array);
+    if (owned) releaseIfNeeded(node->array->dataType, array);
     return length;
 }

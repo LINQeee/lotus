@@ -201,6 +201,43 @@ static LLVMValueRef generateIdentifier(const char *name) {
     return value;
 }
 
+bool isPureExpression(const Node *node) {
+    switch (node->type) {
+        case NODE_NUMBER:
+        case NODE_BOOLEAN:
+        case NODE_STRING:
+        case NODE_IDENTIFIER: return true;
+        case NODE_BINARY: {
+            const BinaryNode *binary = (const BinaryNode *)node;
+            return isPureExpression(binary->left) && isPureExpression(binary->right);
+        }
+        case NODE_CAST: return isPureExpression(((const CastNode *)node)->operand);
+        case NODE_UNARY: {
+            const UnaryNode *unary = (const UnaryNode *)node;
+            return unary->op != TOKEN_INCREMENT && unary->op != TOKEN_DECREMENT && isPureExpression(unary->operand);
+        }
+        case NODE_MEMBER: {
+            const MemberNode *member = (const MemberNode *)node;
+            return !member->value && isPureExpression(member->object);
+        }
+        case NODE_INDEX: {
+            const IndexNode *index = (const IndexNode *)node;
+            return isPureExpression(index->array) && isPureExpression(index->index);
+        }
+        case NODE_LENGTH: return isPureExpression(((const LengthNode *)node)->array);
+        default: return false;
+    }
+}
+
+LLVMValueRef generateBorrowedExpression(const Node *node, bool *owned) {
+    *owned = node->type != NODE_IDENTIFIER && node->type != NODE_STRING;
+    if (node->type == NODE_IDENTIFIER) {
+        LLVMVariable *var = getVar(((const IdentifierNode *)node)->name);
+        return LLVMBuildLoad2(cg->builder, convertType(var->type), var->storage, "borrowed");
+    }
+    return generateExpression(node);
+}
+
 static LLVMValueRef generateUpdate(const UnaryNode *node) {
     LLVMVariable *var = getVar(((IdentifierNode *)node->operand)->name);
     LLVMTypeRef type = convertType(var->type);
