@@ -19,6 +19,7 @@ Codegen *cg;
 void initCodegen() {
     cg = mallocSafe(sizeof(Codegen));
     cg->varsCount = 0;
+    cg->functionBody = NULL;
     cg->functionVarsStart = 0;
     cg->loopCount = 0;
     cg->nativeCount = 0;

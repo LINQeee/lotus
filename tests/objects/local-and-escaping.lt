@@ -1,0 +1,53 @@
+// expect: "45\n7\n9\n11\n"
+// runtime: "memory"
+
+class Counter {
+    value: int = 0
+
+    fn add(amount: int) {
+        this.value += amount
+    }
+
+    fn self(): Counter {
+        return this
+    }
+}
+
+Counter saved = {}
+
+fn localSum(): int {
+    int result = 0
+    for i in 0..!10 {
+        Counter item = {}
+        item.add(i)
+        result += item.value
+    }
+    return result
+}
+
+fn make(): Counter {
+    Counter item = {
+        value: 7
+    }
+    return item
+}
+
+fn alias(): Counter {
+    Counter item = {
+        value: 9
+    }
+    return item.self()
+}
+
+fn publish() {
+    Counter item = {
+        value: 11
+    }
+    saved = item
+}
+
+print(localSum())
+print(make().value)
+print(alias().value)
+publish()
+print(saved.value)

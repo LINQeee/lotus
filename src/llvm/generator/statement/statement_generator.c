@@ -1,4 +1,5 @@
 #include "../expression/native_caller.h"
+#include "../expression/objects.h"
 #include <llvm-c/Core.h>
 #include <stdlib.h>
 #include <stdbool.h>
@@ -245,7 +246,9 @@ static void generateReturn(const ReturnNode *node) {
 }
 
 static void generateDeclaration(const DeclarationNode *node) {
-    LLVMValueRef value = generateExpression(node->value);
+    bool local = cg->functionBody && canStackAllocateObject(node, cg->functionBody);
+    LLVMValueRef value =
+        local ? generateObject((const ObjectNode *)node->value, true) : generateExpression(node->value);
     LLVMTypeRef type = convertType(node->base.dataType);
 
     if (cg->currentFn == cg->mainFunction) {

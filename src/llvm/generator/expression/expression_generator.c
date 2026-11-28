@@ -259,7 +259,7 @@ static LLVMValueRef generateUpdate(const UnaryNode *node) {
 
 LLVMValueRef generateExpression(const Node *node) {
     switch (node->type) {
-        case NODE_OBJECT: return generateObject((const ObjectNode *)node);
+        case NODE_OBJECT: return generateObject((const ObjectNode *)node, false);
         case NODE_MEMBER: return generateMember((const MemberNode *)node);
         case NODE_METHOD_CALL: return generateCall(((const MethodCallNode *)node)->call);
         case NODE_ARRAY: return generateArray((const ArrayNode *)node);

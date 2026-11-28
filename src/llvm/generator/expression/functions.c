@@ -68,6 +68,8 @@ void generateFunction(const FunctionNode *node) {
     LLVMBasicBlockRef prevCurBlock = cg->currentBlock;
     LLVMBasicBlockRef prevCurAllocaBlock = cg->currentAllocaBlock;
     LLVMValueRef prevFunc = cg->currentFn;
+    const Node *previousBody = cg->functionBody;
+    cg->functionBody = node->body;
     int previousVarsCount = cg->varsCount;
     int previousFunctionVarsStart = cg->functionVarsStart;
     cg->functionVarsStart = previousVarsCount;
@@ -106,6 +108,7 @@ void generateFunction(const FunctionNode *node) {
     cg->currentBlock = prevCurBlock;
     cg->currentAllocaBlock = prevCurAllocaBlock;
     cg->currentFn = prevFunc;
+    cg->functionBody = previousBody;
     LLVMMoveBuilderToEnd(cg->currentBlock);
 }
 

@@ -27,6 +27,7 @@ typedef struct {
     LLVMBasicBlockRef currentBlock;
 
     LLVMValueRef currentFn;
+    const Node *functionBody;
 
     LLVMValueRef mainFunction;
 
