@@ -248,7 +248,8 @@ static Type *checkCall(TypeChecker *checker, CallNode *node) {
         !strcmp(node->callee->name, "_arrayLength") || !strcmp(node->callee->name, "_arrayRetain") ||
         !strcmp(node->callee->name, "_arrayRelease"))
         diagnosticError(checker->scriptContent, node->base.location, "array runtime functions are internal");
-    if (strcmp(node->callee->name, "_stringRetain") == 0 || strcmp(node->callee->name, "_stringRelease") == 0)
+    if (!strcmp(node->callee->name, "_concatOwned") || strcmp(node->callee->name, "_stringRetain") == 0 ||
+        strcmp(node->callee->name, "_stringRelease") == 0)
         diagnosticError(checker->scriptContent, node->base.location, "string lifetime is managed automatically");
 
     TypeFunction *function = findFunction(checker, node->callee->name);

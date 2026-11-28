@@ -131,7 +131,7 @@ LLVMValueRef callStringEquals(LLVMValueRef left, LLVMValueRef right) {
 
 LLVMValueRef callStringConcat(LLVMValueRef left, LLVMValueRef right) {
     LLVMValueRef args[] = {left, right};
-    return nativeCall("_concat", args, 2);
+    return nativeCall("_concatOwned", args, 2);
 }
 
 void retainIfNeeded(Type *type, LLVMValueRef value) {

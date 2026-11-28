@@ -13,6 +13,7 @@
 #include "../../types.h"
 #include "../../var_manager.h"
 #include "../../../parser/parser.h"
+#include "../../../lexer/lexer.h"
 #include <llvm-c/Types.h>
 
 static void generateScopedNode(const Node *node) {
@@ -268,6 +269,17 @@ static void generateAssignment(const AssignmentNode *node) {
 
     if (var == NULL) exitWithError("Variable '%s' is not declared", node->target->name);
 
+    // Evaluate both operands before releasing the previous value: either may reassign the target
+    if (var->type == stringType && node->value->type == NODE_BINARY &&
+        ((const BinaryNode *)node->value)->op == TOKEN_PLUS) {
+        const BinaryNode *binary = (const BinaryNode *)node->value;
+        LLVMValueRef left = generateExpression(binary->left);
+        LLVMValueRef right = generateExpression(binary->right);
+        LLVMValueRef previous = LLVMBuildLoad2(cg->builder, convertType(var->type), var->storage, "str.previous");
+        releaseIfNeeded(var->type, previous);
+        LLVMBuildStore(cg->builder, callStringConcat(left, right), var->storage);
+        return;
+    }
     LLVMValueRef value = generateExpression(node->value);
     if (isMemoryType(var->type)) {
         LLVMValueRef previous = LLVMBuildLoad2(cg->builder, convertType(var->type), var->storage, "str.previous");

@@ -37,6 +37,9 @@ static LLVMValueRef generateString(const StringNode *node) {
     LLVMValueRef stringStruct = LLVMConstNamedStruct(cg->stringType, fields, 3);
     LLVMValueRef global = LLVMAddGlobal(cg->module, cg->stringType, "str");
     LLVMSetInitializer(global, stringStruct);
+    LLVMSetLinkage(global, LLVMPrivateLinkage);
+    LLVMSetGlobalConstant(global, true);
+    LLVMSetUnnamedAddress(global, LLVMGlobalUnnamedAddr);
 
     return global;
 }
@@ -159,10 +162,7 @@ LLVMValueRef generateBinaryValues(const BinaryNode *node, LLVMValueRef left, LLV
     switch (node->op) {
         case TOKEN_PLUS:
             if (node->base.dataType == stringType) {
-                LLVMValueRef result = callStringConcat(left, right);
-                releaseIfNeeded(stringType, left);
-                releaseIfNeeded(stringType, right);
-                return result;
+                return callStringConcat(left, right);
             }
 
             return buildArithmetic(node, left, right);

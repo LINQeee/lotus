@@ -1,0 +1,38 @@
+// expect: "abx\nabx\nabxy\nabxyabxy\nabxyabxy\nright\ndone\n"
+// runtime: "memory"
+// log: ["String memory: live=0 "]
+
+string value = "a" + "b"
+
+fn replace(): string {
+    value = "new" + "!"
+    return "x"
+}
+
+value = value + replace()
+print(value)
+
+string alias = value
+value = value + "y"
+print(alias)
+print(value)
+
+value = value + value
+print(value)
+value = value + ""
+print(value)
+value = "" + "right"
+print(value)
+
+for repeat in 0..!100 {
+    string text = ""
+    for i in 0..!200 {
+        text = text + "x"
+    }
+    string copy = nativeAlias(text)
+    text = text + "y"
+    if text == copy {
+        print("incorrect alias mutation")
+    }
+}
+print("done")
