@@ -74,4 +74,18 @@ A `CompilationContext` owns stable `SourceFile` objects. Each file keeps its pat
 
 AST allocations are recorded per file. Context destruction frees each node once, then token strings and the source buffer; shared AST edges do not own their child nodes. This includes the shared target in a compound assignment and method receiver arguments.
 
-The CLI still accepts one entry file. This context does not yet resolve imports, exports, dependency paths or initialization order.
+## Module loading
+
+The frontend parses named imports at file scope:
+
+```rust
+import { twice, increment as nextValue } from "./math.lt"
+```
+
+Paths must start with `./` or `../` and include the `.lt` extension. They resolve against the importing file's canonical directory, independently of the shell's working directory. No extension inference, directory entry files, package names or search paths are used. A trailing comma in the name list is allowed; an empty list is rejected.
+
+`compilationLoadSource` caches files by canonical path. `compilationLoadModule` follows import edges in source order and loads each file once per compilation context. Symbolic links resolve to their targets before caching and before resolving that file's own relative imports. Separate projects can load the same library into their own contexts.
+
+A dependency being visited again while still loading forms a cycle. The diagnostic lists each edge of that cycle with its importing file, line and column, and highlights the closing import. Missing files are reported at the import path; syntax errors inside dependencies retain the dependency's location.
+
+The CLI accepts one entry file and loads its complete dependency graph before semantic checking. Import bindings, exports and module initialization are not implemented yet: after successful loading, `check`, `run` and `build` reject imports with `Import name resolution is not implemented yet`. Dependencies are never silently ignored or executed during loading. The frontend helper in the CLI tests exercises valid graphs directly until binding resolution is available.

@@ -8,7 +8,7 @@ import {fileURLToPath} from 'node:url'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const compiler = path.resolve(process.env.LOTUS_COMPILER ?? path.join(root, 'cmake-build-debug/lotus'))
-const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'lotus-cli-'))
+const temp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'lotus-cli-')))
 const suffix = process.platform === 'win32' ? '.exe' : '.out'
 const source = path.join(temp, 'hello world.lt')
 fs.writeFileSync(source, 'fn twice(n: int): int { return n * 2 }\nprint(twice(21))\n')
@@ -324,20 +324,28 @@ LOTUS_NATIVE_LIBRARY {
     checkDynamicProgram('native-tables', `show(native_function_with_a_name_longer_than_the_previous_sixty_three_byte_limit_299(\n${args}\n))\n`, '39\n', directory)
 })
 
-test('source contexts retain independent files, ASTs and diagnostic locations', () => {
+let frontendHarness
+const buildFrontendHarness = () => {
+    if (frontendHarness) return frontendHarness
     const config = JSON.parse(fs.readFileSync(path.join(root, 'lotus-scripts-config.json'), 'utf8'))
     const buildDirectory = path.dirname(compiler)
     const built = spawnSync(process.env.CMAKE ?? config.cmake ?? 'cmake', [
         '--build', buildDirectory, '--target', 'source_context_test'
     ], {encoding: 'utf8'})
     assert.equal(built.status, 0, built.stderr || built.stdout)
-    const harness = path.join(buildDirectory, `source_context_test${process.platform === 'win32' ? '.exe' : ''}`)
+    frontendHarness = path.join(buildDirectory, `source_context_test${process.platform === 'win32' ? '.exe' : ''}`)
+    return frontendHarness
+}
+
+test('source contexts retain independent files, ASTs and diagnostic locations', () => {
+    const harness = buildFrontendHarness()
     const first = path.join(temp, 'first source.lt')
     const second = path.join(temp, 'second source.lt')
     const firstText = 'class Shared {\n    int value = 1\n}\nShared item = {}\nitem.value += 2\n'
     const secondText = 'class Shared {\n    string value = "second"\n}\nShared item = {}\nitem.value += "!"\n'
     fs.writeFileSync(first, firstText)
     fs.writeFileSync(second, secondText)
+    for (let i = 0; i < 20; i++) fs.writeFileSync(`${second}.${i}.lt`, secondText)
     const execute = mode => spawnSync(harness, [first, second, mode], {encoding: 'utf8'})
     const success = execute('check')
     assert.equal(success.status, 0, success.stderr)
@@ -368,4 +376,129 @@ test('source contexts retain independent files, ASTs and diagnostic locations', 
     assert.equal(lexical.status, 1)
     assert.ok(lexical.stderr.includes(`${second}:1:1`), lexical.stderr)
     assert.ok(lexical.stderr.includes('1 | &'), lexical.stderr)
+})
+
+const writeModules = (name, files) => {
+    const directory = path.join(temp, name)
+    for (const [relative, source] of Object.entries(files)) {
+        const file = path.join(directory, relative)
+        fs.mkdirSync(path.dirname(file), {recursive: true})
+        fs.writeFileSync(file, source)
+    }
+    return directory
+}
+
+const loadModules = (entry, count) => {
+    const result = spawnSync(buildFrontendHarness(), [entry, String(count), 'modules'], {
+        cwd: os.tmpdir(), encoding: 'utf8'
+    })
+    assert.equal(result.status, 0, result.stderr)
+    assert.ok(result.stdout.startsWith(`files ${count}\n`), result.stdout)
+    return result.stdout
+}
+
+test('module loader resolves relative paths, aliases and shared dependencies once', () => {
+    const directory = writeModules('diamond', {
+        'main.lt': 'import { value as leftValue, extra, } from "./left.lt"\nimport { value as rightValue } from "./right.lt"\nimport { value } from "./sub/../shared.lt"\n',
+        'left.lt': 'import { value } from "./shared.lt"\n',
+        'right.lt': 'import { value } from "./shared.lt"\n',
+        'shared.lt': 'fn value(): int {\n    return 42\n}\n',
+        'sub/empty.lt': ''
+    })
+    const output = loadModules(path.join(directory, 'main.lt'), 4)
+    assert.match(output, /import value as leftValue/)
+    assert.match(output, /import extra as extra/)
+    assert.match(output, /import value as rightValue/)
+    assert.equal(output.split('\n').filter(line => line.startsWith('module ') && line.endsWith('shared.lt')).length, 1)
+})
+
+test('two module graphs can load the same library outside their project directories', () => {
+    const directory = writeModules('shared-library', {
+        'one/main.lt': 'import { value } from "../shared library/общая.lt"\n',
+        'two/main.lt': 'import { value } from "../shared library/общая.lt"\n',
+        'shared library/общая.lt': 'fn value(): int {\n    return 42\n}\n'
+    })
+    loadModules(path.join(directory, 'one/main.lt'), 2)
+    loadModules(path.join(directory, 'two/main.lt'), 2)
+})
+
+test('module identity and relative paths follow symbolic link targets', {skip: process.platform === 'win32'}, () => {
+    const directory = writeModules('module-symlinks', {
+        'main.lt': 'import { value } from "./alias.lt"\nimport { value } from "./library/value.lt"\n',
+        'library/value.lt': 'import { other } from "./other.lt"\n',
+        'library/other.lt': 'fn other(): int {\n    return 42\n}\n'
+    })
+    fs.symlinkSync(path.join(directory, 'library/value.lt'), path.join(directory, 'alias.lt'))
+    loadModules(path.join(directory, 'main.lt'), 3)
+    fs.writeFileSync(path.join(directory, 'library/other.lt'), 'import { value } from "../alias.lt"\n')
+    const result = run(['check', path.join(directory, 'main.lt')])
+    assert.equal(result.status, 1)
+    assert.match(result.stderr, /Import cycle:/)
+    assert.match(result.stderr, /value\.lt:1:/)
+    assert.match(result.stderr, /other\.lt:1:/)
+})
+
+test('module cycles show the full cycle with source positions', () => {
+    const directory = writeModules('module-cycles', {
+        'main.lt': 'import { value } from "./a.lt"\n',
+        'a.lt': 'import { value } from "./b.lt"\n',
+        'b.lt': 'import { value } from "./c.lt"\n',
+        'c.lt': 'import { value } from "./a.lt"\n',
+        'self.lt': 'import { value } from "./self.lt"\n'
+    })
+    for (const command of ['check', 'run', 'build']) {
+        const result = run([command, path.join(directory, 'main.lt')])
+        assert.equal(result.status, 1)
+        assert.equal(result.stdout, '')
+        assert.match(result.stderr, /Import cycle:/)
+        for (const file of ['a.lt', 'b.lt', 'c.lt']) assert.ok(result.stderr.includes(`${file}:1:`), result.stderr)
+        assert.ok(!fs.existsSync(path.join(directory, `main.lt${suffix}`)))
+    }
+    const self = run(['check', path.join(directory, 'self.lt')])
+    assert.equal(self.status, 1)
+    assert.match(self.stderr, /Import cycle:/)
+    assert.ok(self.stderr.includes('self.lt:1:'), self.stderr)
+})
+
+test('dependency read and syntax errors identify the right file and import', () => {
+    const directory = writeModules('module-errors', {
+        'main.lt': 'import { value } from "./library/value.lt"\n',
+        'library/value.lt': 'import { value } from "../missing.lt"\n'
+    })
+    const entry = path.join(directory, 'main.lt')
+    let result = run(['check', entry])
+    assert.equal(result.status, 1)
+    assert.match(result.stderr, /Cannot import/)
+    assert.ok(result.stderr.includes('value.lt:1:'), result.stderr)
+    fs.writeFileSync(path.join(directory, 'library/value.lt'), 'int value =\n')
+    result = run(['check', entry])
+    assert.equal(result.status, 1)
+    assert.ok(result.stderr.includes('value.lt:2:1'), result.stderr)
+    fs.writeFileSync(path.join(directory, 'library/value.lt'), '&\n')
+    result = run(['check', entry])
+    assert.equal(result.status, 1)
+    assert.ok(result.stderr.includes('value.lt:1:1'), result.stderr)
+    assert.ok(result.stderr.includes('1 | &'), result.stderr)
+})
+
+test('module graph loading does not imply implemented import bindings or execution', () => {
+    const directory = writeModules('module-bindings', {
+        'main.lt': 'import { value } from "./value.lt"\nprint("entry must not run")\n',
+        'value.lt': 'fn value(): int {\n    return 42\n}\nprint("dependency must not run")\n'
+    })
+    loadModules(path.join(directory, 'main.lt'), 2)
+    for (const command of ['check', 'run', 'build']) {
+        const result = run([command, path.join(directory, 'main.lt')])
+        assert.equal(result.status, 1)
+        assert.equal(result.stdout, '')
+        assert.match(result.stderr, /Import name resolution is not implemented yet/)
+    }
+})
+
+test('module dependency graphs grow beyond fixed table sizes', () => {
+    const files = {}
+    for (let i = 0; i < 300; i++)
+        files[`part${i}.lt`] = i === 299 ? '' : `import { value } from "./part${i + 1}.lt"\n`
+    const directory = writeModules('module-chain', files)
+    loadModules(path.join(directory, 'part0.lt'), 300)
 })

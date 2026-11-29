@@ -700,6 +700,9 @@ static void checkClass(TypeChecker *checker, ClassNode *type) {
 }
 
 void typeCheckerCheckProgram(TypeChecker *checker, const ProgramNode *program) {
+    for (size_t i = 0; i < program->count; i++)
+        if (program->statements[i]->type == NODE_IMPORT)
+            diagnosticError(program->statements[i]->location, "Import name resolution is not implemented yet");
     ClassNode **classes = program->base.location.source->classes;
     size_t classCount = program->base.location.source->classCount;
     collectFunctions(checker, program);

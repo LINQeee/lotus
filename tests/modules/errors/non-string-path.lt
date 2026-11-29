@@ -1,0 +1,3 @@
+// error: "Expected 'string literal'"
+
+import { value } from 42

@@ -87,7 +87,7 @@ int main(int argc, char **argv) {
         return options.help ? 0 : 1;
     }
     CompilationContext compilation = {0};
-    SourceFile *source = compilationLoadSource(&compilation, options.file);
+    SourceFile *source = compilationLoadModule(&compilation, options.file);
     ProgramNode *program = source->program;
     initCodegen();
     loadNativeLibraries(options.libs ? options.libs : LOTUS_RUNTIME_DIR);

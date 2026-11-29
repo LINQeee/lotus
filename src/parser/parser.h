@@ -9,6 +9,7 @@
 #include "source_location.h"
 
 typedef enum {
+    NODE_IMPORT,
     NODE_CLASS,
     NODE_OBJECT,
     NODE_MEMBER,
@@ -235,6 +236,21 @@ typedef struct {
     MemberNode *member;
     CallNode *call;
 } MethodCallNode;
+
+typedef struct {
+    char *name;
+    char *alias;
+    SourceLocation location;
+} ImportName;
+
+typedef struct {
+    Node base;
+    char *path;
+    SourceLocation pathLocation;
+    ImportName *names;
+    size_t nameCount;
+    SourceFile *module;
+} ImportNode;
 
 Token current();
 Token advance();

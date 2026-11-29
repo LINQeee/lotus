@@ -34,6 +34,7 @@ DeclarationNode *newDeclarationNode(IdentifierNode *target, Node *value, SourceL
 
 ProgramNode *newProgramNode(SourceLocation location);
 void freeNode(Node *node);
+ImportNode *newImportNode(SourceLocation location);
 
 IfNode *newIfNode(Node *condition, Node *thenBranch, SourceLocation location);
 

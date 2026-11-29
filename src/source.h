@@ -9,6 +9,12 @@
 #include "lexer/lexer.h"
 #include "llvm/types.h"
 
+typedef enum {
+    MODULE_UNVISITED,
+    MODULE_LOADING,
+    MODULE_LOADED
+} ModuleState;
+
 struct SourceFile {
     char *path;
     const char *text;
@@ -20,6 +26,7 @@ struct SourceFile {
     Node **nodes;
     size_t nodeCount;
     size_t nodeCapacity;
+    ModuleState moduleState;
 };
 
 typedef struct {
@@ -29,6 +36,7 @@ typedef struct {
 } CompilationContext;
 
 SourceFile *compilationLoadSource(CompilationContext *context, const char *path);
+SourceFile *compilationLoadModule(CompilationContext *context, const char *path);
 void compilationDestroy(CompilationContext *context);
 
 #endif

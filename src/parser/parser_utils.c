@@ -337,9 +337,16 @@ MethodCallNode *newMethodCallNode(MemberNode *member, int argumentCount, Node **
     return node;
 }
 
+ImportNode *newImportNode(SourceLocation location) {
+    ImportNode *node = newNode(sizeof(ImportNode), location);
+    *node = (ImportNode){.base = {NODE_IMPORT, voidType, location}};
+    return node;
+}
+
 void freeNode(Node *node) {
     // Child nodes are owned by the source allocation list, not their AST parents
     switch (node->type) {
+        case NODE_IMPORT: free(((ImportNode *)node)->names); break;
         case NODE_IDENTIFIER: free(((IdentifierNode *)node)->name); break;
         case NODE_STRING: free(((StringNode *)node)->value); break;
         case NODE_PROGRAM: free(((ProgramNode *)node)->statements); break;

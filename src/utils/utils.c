@@ -32,6 +32,14 @@ static void printNode(const Node *node, const char *prefix, bool isLast) {
     makeChildPrefix(prefix, isLast, childPrefix, capacity);
 
     switch (node->type) {
+        case NODE_IMPORT: {
+            const ImportNode *import = (const ImportNode *)node;
+            printPrefix(prefix, isLast);
+            printf("Import %s\n", import->path);
+            for (size_t i = 0; i < import->nameCount; i++)
+                printf("%s  %s as %s\n", childPrefix, import->names[i].name, import->names[i].alias);
+            break;
+        }
         case NODE_CLASS: {
             const ClassNode *type = (const ClassNode *)node;
             printf("Class %s\n", type->name);

@@ -1,0 +1,5 @@
+// error: "Imports are only allowed at top level"
+
+if true {
+    import { value } from "./other.lt"
+}

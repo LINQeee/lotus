@@ -1,4 +1,5 @@
 #include "parser.h"
+#include "../utils/cutils.h"
 #include "../source.h"
 #include "objects.h"
 #include "../lexer/lexer.h"
@@ -46,9 +47,31 @@ Token expect(TokenKind type) {
     return advance();
 }
 
+static Node *parseImport() {
+    ImportNode *node = newImportNode(expect(TOKEN_IMPORT).location);
+    expect(TOKEN_LBRACE);
+    size_t capacity = 0;
+    do {
+        Token name = expect(TOKEN_IDENTIFIER);
+        Token alias = matchCurrent(TOKEN_AS) ? expect(TOKEN_IDENTIFIER) : name;
+        if (node->nameCount == capacity) {
+            capacity = capacity ? capacity * 2 : 4;
+            node->names = reallocSafe(node->names, capacity * sizeof(ImportName));
+        }
+        node->names[node->nameCount++] = (ImportName){name.value, alias.value, name.location};
+    } while (matchCurrent(TOKEN_COMMA) && !isCurrent(TOKEN_RBRACE));
+    expect(TOKEN_RBRACE);
+    expect(TOKEN_FROM);
+    Token path = expect(TOKEN_STRING);
+    node->path = path.value;
+    node->pathLocation = path.location;
+    return (Node *)node;
+}
+
 static ProgramNode *parseProgram() {
     ProgramNode *program = newProgramNode(current().location);
-    while (!isCurrent(TOKEN_EOF)) programAddStatement(program, parseStatement());
+    while (!isCurrent(TOKEN_EOF))
+        programAddStatement(program, isCurrent(TOKEN_IMPORT) ? parseImport() : parseStatement());
     return program;
 }
 

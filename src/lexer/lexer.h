@@ -3,6 +3,9 @@
 #include "../source_location.h"
 
 typedef enum {
+    TOKEN_IMPORT,
+    TOKEN_FROM,
+    TOKEN_AS,
     TOKEN_CLASS,
     TOKEN_THIS,
     TOKEN_IDENTIFIER,

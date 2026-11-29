@@ -1,0 +1,3 @@
+// error: "Import paths must start with './' or '../'"
+
+import { value } from "other.lt"
