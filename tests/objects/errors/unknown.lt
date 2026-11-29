@@ -1,7 +1,7 @@
 // error: "unknown field"
 
 class User {
-    name: string
+    string name
 }
 
 User user = {

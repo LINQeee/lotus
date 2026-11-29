@@ -1,9 +1,9 @@
 // error: "recursive object fields"
 
 class A {
-    b: B
+    B b
 }
 
 class B {
-    a: A
+    A a
 }

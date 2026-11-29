@@ -1,0 +1,4 @@
+// error: "Expected '}', got end of file"
+
+class Console {
+    int num = 2

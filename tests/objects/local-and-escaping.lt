@@ -2,7 +2,7 @@
 // runtime: "memory"
 
 class Counter {
-    value: int = 0
+    int value = 0
 
     fn add(amount: int) {
         this.value += amount

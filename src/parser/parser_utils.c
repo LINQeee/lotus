@@ -245,7 +245,10 @@ UnaryNode *newUnaryNode(TokenKind op, Node *operand, SourceLocation location) {
 }
 
 Type *parseType() {
-    Token token = advance();
+    Token token = current();
+    if (!isDataType(token.type) && token.type != TOKEN_IDENTIFIER)
+        diagnosticError(parserSource, token.location, "Expected a type, got '%s'", tokenName(token.type));
+    advance();
     Type *type = token.type == TOKEN_IDENTIFIER ? findClassType(token.value) : tokenTypeToType(token.type);
     if (type == unknownType) diagnosticError(parserSource, token.location, "Unknown type '%s'", token.value);
     if (matchCurrent(TOKEN_LBRACKET)) {

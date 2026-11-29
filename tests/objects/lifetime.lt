@@ -2,8 +2,8 @@
 // runtime: "memory"
 
 class Value {
-    text: string = "a" + "b"
-    values: string[] = ["c" + "d"]
+    string text = "a" + "b"
+    string[] values = ["c" + "d"]
 
     fn self(): Value {
         return this
@@ -11,7 +11,7 @@ class Value {
 }
 
 class Box {
-    value: Value = {}
+    Value value = {}
 }
 
 fn make(): Box {

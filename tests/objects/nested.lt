@@ -1,7 +1,7 @@
 // expect: "Sam!\nSam!\n4\n"
 
 class Group {
-    user: User = {
+    User user = {
         name: "Alex"
     }
 
@@ -11,7 +11,7 @@ class Group {
 }
 
 class User {
-    name: string
+    string name
 
     fn suffix() {
         this.name += "!"
@@ -37,7 +37,7 @@ print(group.user.name)
 print(user.name)
 
 class Sized {
-    length: int
+    int length
 }
 
 Sized sized = {

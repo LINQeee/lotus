@@ -3,5 +3,5 @@
 int n = 1
 
 class A {
-    n: int = n
+    int n = n
 }

@@ -6,9 +6,9 @@ fn mark(value: int): int {
 }
 
 class Order {
-    first: int
-    second: int
-    third: int = mark(3)
+    int first
+    int second
+    int third = mark(3)
 }
 
 Order order = {
@@ -17,7 +17,7 @@ Order order = {
 }
 
 class Counter {
-    value: int = 0
+    int value = 0
 
     fn bump(): int {
         this.value += 10

@@ -1,4 +1,5 @@
 #include "objects.h"
+#include "../type_checker/diagnostics.h"
 #include <stdlib.h>
 #include <string.h>
 #include <stdbool.h>
@@ -182,7 +183,8 @@ static Node *parsePrimary() {
         return (Node *)newIdentifierNode(primaryT.value, unknownType, primaryT.location);
     }
 
-    exitWithError("Unexpected token in primary: %d", primaryT.type);
+    diagnosticError(parserSource, primaryT.location, "Unexpected token %s: expected an expression",
+                    tokenName(primaryT.type));
 }
 
 Node *parseExpression() {

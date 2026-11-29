@@ -1,5 +1,5 @@
 // error: "cannot return"
 
 class A {
-    n: int = "bad"
+    int n = "bad"
 }

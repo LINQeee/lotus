@@ -41,7 +41,7 @@ Node *parseClassDeclaration() {
     if (type->defined) diagnosticError(parserSource, name.location, "Class '%s' is already declared", name.value);
     type->defined = true;
     expect(TOKEN_LBRACE);
-    while (!isCurrent(TOKEN_RBRACE)) {
+    while (!isCurrent(TOKEN_RBRACE) && !isCurrent(TOKEN_EOF)) {
         if (isCurrent(TOKEN_FUNCTION)) {
             FunctionNode *method = (FunctionNode *)parseStatement();
             if (method->paramCount > 31)
@@ -52,9 +52,8 @@ Node *parseClassDeclaration() {
             type->methods = reallocSafe(type->methods, (type->methodCount + 1) * sizeof(FunctionNode *));
             type->methods[type->methodCount++] = method;
         } else {
-            Token field = expect(TOKEN_IDENTIFIER);
-            expect(TOKEN_COLON);
             Type *fieldType = parseType();
+            Token field = expect(TOKEN_IDENTIFIER);
             Node *value = matchCurrent(TOKEN_EQUAL) ? parseExpression() : NULL;
             type->fields = reallocSafe(type->fields, (type->fieldCount + 1) * sizeof(ClassField));
             type->fields[type->fieldCount++] = (ClassField){field.value, fieldType, value, NULL, field.location};

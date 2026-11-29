@@ -234,7 +234,7 @@ static Type *checkBinary(TypeChecker *checker, BinaryNode *node) {
 
     if (!isValidBinaryOperation(node->op, left, right)) {
         diagnosticError(checker->scriptContent, node->base.location, "operator '%s' cannot be applied to %s and %s",
-                        tokenTypeName(node->op), typeName(left), typeName(right));
+                        tokenName(node->op), typeName(left), typeName(right));
     }
 
     Type *result = binaryResultType(node->op, left, right);

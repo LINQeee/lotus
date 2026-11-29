@@ -1,0 +1,5 @@
+// error: "Expected a type, got '='"
+
+class Console {
+    = 2
+}

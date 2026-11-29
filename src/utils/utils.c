@@ -9,33 +9,6 @@
 
 static void printNode(const Node *node, const char *prefix, bool isLast);
 
-static const char *operatorName(const TokenKind op) {
-    switch (op) {
-        case TOKEN_PLUS: return "+";
-        case TOKEN_MINUS: return "-";
-        case TOKEN_INCREMENT: return "++";
-        case TOKEN_DECREMENT: return "--";
-        case TOKEN_EXCLAMATION: return "!";
-        case TOKEN_STAR: return "*";
-        case TOKEN_SLASH: return "/";
-        case TOKEN_PERCENT: return "%";
-
-        case TOKEN_GT: return ">";
-        case TOKEN_LT: return "<";
-        case TOKEN_GE: return ">=";
-        case TOKEN_LE: return "<=";
-        case TOKEN_EQ: return "==";
-        case TOKEN_NEQ: return "!=";
-
-        case TOKEN_AND: return "&&";
-        case TOKEN_OR: return "||";
-
-        case TOKEN_EQUAL: return "=";
-
-        default: return "?";
-    }
-}
-
 static void printPrefix(const char *prefix, bool isLast) {
     printf("%s%s", prefix, isLast ? "└── " : "├── ");
 }
@@ -212,7 +185,7 @@ static void printNode(const Node *node, const char *prefix, bool isLast) {
         case NODE_UNARY: {
             const UnaryNode *unary = (const UnaryNode *)node;
             printPrefix(prefix, isLast);
-            printf("%s \"%s\" : %s\n", unary->postfix ? "Postfix" : "Unary", operatorName(unary->op),
+            printf("%s \"%s\" : %s\n", unary->postfix ? "Postfix" : "Unary", tokenName(unary->op),
                    typeName(node->dataType));
             printNode(unary->operand, childPrefix, true);
             break;
@@ -230,7 +203,7 @@ static void printNode(const Node *node, const char *prefix, bool isLast) {
             const BinaryNode *binary = (const BinaryNode *)node;
 
             printPrefix(prefix, isLast);
-            printf("Binary \"%s\" : %s\n", operatorName(binary->op), typeName(node->dataType));
+            printf("Binary \"%s\" : %s\n", tokenName(binary->op), typeName(node->dataType));
 
             printNode(binary->left, childPrefix, false);
             printNode(binary->right, childPrefix, true);

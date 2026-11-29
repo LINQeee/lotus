@@ -1,7 +1,7 @@
 // error: "field and method share"
 
 class A {
-    name: int
+    int name
 
     fn name(): int {
         return 1

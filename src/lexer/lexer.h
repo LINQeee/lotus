@@ -78,6 +78,8 @@ typedef struct {
     SourceLocation location;
 } Token;
 
+const char *tokenName(TokenKind type);
+
 Token *tokenize(const char *code, const char *fileName);
 
 #endif

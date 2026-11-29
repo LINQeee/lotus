@@ -1,7 +1,7 @@
 // error: "duplicate field"
 
 class User {
-    name: string
+    string name
 }
 
 User user = {

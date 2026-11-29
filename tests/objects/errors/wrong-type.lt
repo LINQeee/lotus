@@ -1,7 +1,7 @@
 // error: "requires string"
 
 class User {
-    name: string
+    string name
 }
 
 User user = {

@@ -277,3 +277,68 @@ Token *tokenize(const char *code, const char *fileName) {
     tokens[pos] = t;
     return tokens;
 }
+
+const char *tokenName(TokenKind type) {
+    switch (type) {
+        case TOKEN_CLASS: return "class";
+        case TOKEN_THIS: return "this";
+        case TOKEN_IDENTIFIER: return "identifier";
+        case TOKEN_NUMBER: return "number";
+        case TOKEN_PLUS: return "+";
+        case TOKEN_MINUS: return "-";
+        case TOKEN_INCREMENT: return "++";
+        case TOKEN_DECREMENT: return "--";
+        case TOKEN_STAR: return "*";
+        case TOKEN_SLASH: return "/";
+        case TOKEN_EQUAL: return "=";
+        case TOKEN_LPAREN: return "(";
+        case TOKEN_RPAREN: return ")";
+        case TOKEN_EOF: return "end of file";
+        case TOKEN_IF: return "if";
+        case TOKEN_ELSE: return "else";
+        case TOKEN_GT: return ">";
+        case TOKEN_LT: return "<";
+        case TOKEN_GE: return ">=";
+        case TOKEN_LE: return "<=";
+        case TOKEN_EQ: return "==";
+        case TOKEN_NEQ: return "!=";
+        case TOKEN_AND: return "&";
+        case TOKEN_OR: return "|";
+        case TOKEN_LBRACE: return "{";
+        case TOKEN_RBRACE: return "}";
+        case TOKEN_WHILE: return "while";
+        case TOKEN_FOR: return "for";
+        case TOKEN_IN: return "in";
+        case TOKEN_RANGE: return "..";
+        case TOKEN_EXCLAMATION: return "!";
+        case TOKEN_STEP: return "step";
+        case TOKEN_BREAK: return "break";
+        case TOKEN_FUNCTION: return "fn";
+        case TOKEN_AT: return "@";
+        case TOKEN_CONTINUE: return "continue";
+        case TOKEN_RETURN: return "return";
+        case TOKEN_STRING: return "string literal";
+        case TOKEN_COMMA: return ",";
+        case TOKEN_PERCENT: return "%";
+        case TOKEN_TYPE_INT: return "int";
+        case TOKEN_TYPE_LONG: return "long";
+        case TOKEN_TYPE_BOOL: return "bool";
+        case TOKEN_TYPE_STRING: return "string";
+        case TOKEN_TYPE_FLOAT: return "float";
+        case TOKEN_TYPE_DOUBLE: return "double";
+        case TOKEN_TRUE: return "true";
+        case TOKEN_FALSE: return "false";
+        case TOKEN_COLON: return ":";
+        case TOKEN_EQ_PLUS: return "+=";
+        case TOKEN_EQ_MINUS: return "-=";
+        case TOKEN_EQ_STAR: return "*=";
+        case TOKEN_EQ_SLASH: return "/=";
+        case TOKEN_EQ_PERCENT: return "%=";
+        case TOKEN_LBRACKET: return "[";
+        case TOKEN_RBRACKET: return "]";
+        case TOKEN_DOUBLE_STAR: return "**";
+        case TOKEN_NEW: return "new";
+        case TOKEN_DOT: return ".";
+    }
+    return "token";
+}

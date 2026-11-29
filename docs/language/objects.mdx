@@ -8,8 +8,8 @@ Use `class` to group fields and methods. Create an object with `User { ... }`, o
 
 ```rust objects.lt
 class User {
-    name: string
-    age: int = 0
+    string name
+    int age = 0
 
     fn greet(): string {
         return "Hello, " + this.name
@@ -33,7 +33,7 @@ Hello, Alex
 
 ## Fields and initialization
 
-Classes are declared at top level and can be referenced before their declaration. Fields are public and mutable. Each field has an explicit type: a scalar, an existing scalar array, or another object type.
+Classes are declared at top level and can be referenced before their declaration. Fields are public and mutable. Declare them like variables: `int age = 0`. Object initializer entries still use `age: 20`. Each field has an explicit type: a scalar, an existing scalar array, or another object type.
 
 - Supply every field without a default exactly once. Unknown and duplicate fields are errors.
 - Field values must match their types. Named object types are distinct even when their fields match.

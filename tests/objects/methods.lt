@@ -1,8 +1,8 @@
 // expect: "Hello, Alex\n26\n27\n"
 
 class User {
-    name: string
-    age: int = 0
+    string name
+    int age = 0
 
     fn greet(): string {
         return "Hello, " + this.name

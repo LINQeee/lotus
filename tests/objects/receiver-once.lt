@@ -1,7 +1,7 @@
 // expect: "1\n2\n3\n8\n"
 
 class Counter {
-    value: int = 0
+    int value = 0
 
     fn add(n: int) {
         this.value += n

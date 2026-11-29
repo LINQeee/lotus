@@ -1,0 +1,13 @@
+// expect: "2\nhello\n"
+
+class Console {
+    int num = 2
+
+    fn log(message: string) {
+        print(message)
+    }
+}
+
+Console console = {}
+print(console.num)
+console.log("hello")

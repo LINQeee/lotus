@@ -1,0 +1,5 @@
+// error: "Expected identifier, got '='"
+
+class Console {
+    int = 2
+}

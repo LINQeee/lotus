@@ -1,6 +1,5 @@
 #ifndef TYPES_H
 #define TYPES_H
-#include "../lexer/lexer.h"
 #include <stdbool.h>
 
 typedef enum {
@@ -51,7 +50,6 @@ typedef struct Variable {
 } Variable;
 
 const char *typeName(Type *type);
-const char *tokenTypeName(TokenKind type);
 NumericKind getNumericKind(Type *type);
 bool typesEqual(Type *left, Type *right);
 bool isNumericType(Type *type);

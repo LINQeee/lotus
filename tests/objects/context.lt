@@ -1,7 +1,7 @@
 // expect: "3\n4\n5\n6\n"
 
 class Value {
-    number: int
+    int number
 }
 
 fn read(value: Value): int {
