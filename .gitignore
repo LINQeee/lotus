@@ -24,7 +24,8 @@ npm-debug.log*
 *.swp
 *.patch
 .idea/
-lotus-core/.idea/
 *.md
 !README.md
 test.lt
+
+benchmarks
