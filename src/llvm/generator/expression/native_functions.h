@@ -6,9 +6,9 @@
 #include <stdbool.h>
 
 typedef struct {
-    char name[64];
+    char *name;
     Type *returnType;
-    Type *args[32];
+    Type **args;
     int argc;
     void *fn;
     bool variadic;

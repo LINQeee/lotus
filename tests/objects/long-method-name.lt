@@ -1,0 +1,10 @@
+// expect: "42\n"
+
+class A {
+    fn xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx(): int {
+        return 42
+    }
+}
+
+A value = {}
+print(value.xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx())

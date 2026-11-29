@@ -7,8 +7,6 @@
 #include "../lexer/lexer.h"
 #include "../llvm/types.h"
 
-#define MAX_ARGS 256
-
 typedef enum {
     NODE_CLASS,
     NODE_OBJECT,
@@ -57,7 +55,7 @@ typedef struct {
 
 typedef struct {
     Node base;
-    char name[64];
+    char *name;
 } IdentifierNode;
 
 typedef struct {
@@ -175,7 +173,7 @@ typedef struct {
 
 typedef struct {
     Node base;
-    char name[64];
+    char *name;
     Node *body;
     IdentifierNode **params;
     int paramCount;

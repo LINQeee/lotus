@@ -1,17 +1,21 @@
-#include "var_manager.h"
-
 #include <string.h>
+#include <llvm-c/Core.h>
+#include <llvm-c/Types.h>
 
+#include "../utils/cutils.h"
+#include "var_manager.h"
 #include "llvm.h"
 #include "generator/expression/native_caller.h"
 #include "generator/expression/native_functions.h"
-#include <llvm-c/Core.h>
-#include <llvm-c/Types.h>
 #include "types.h"
 
 LLVMVariable *createVar(const char *name, const LLVMValueRef storage, Type *type) {
+    if (cg->varsCount == cg->varsCapacity) {
+        cg->varsCapacity = cg->varsCapacity ? cg->varsCapacity * 2 : 16;
+        cg->vars = reallocSafe(cg->vars, cg->varsCapacity * sizeof(LLVMVariable));
+    }
     LLVMVariable *var = &cg->vars[cg->varsCount++];
-    strcpy(var->name, name);
+    var->name = name;
     var->storage = storage;
     var->type = type;
     var->relatedFn = cg->currentFn;

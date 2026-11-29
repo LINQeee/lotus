@@ -1,3 +1,4 @@
+#include <stdlib.h>
 #include "llvm.h"
 #include "executable.h"
 
@@ -18,12 +19,7 @@ Codegen *cg;
 
 void initCodegen() {
     cg = mallocSafe(sizeof(Codegen));
-    cg->varsCount = 0;
-    cg->functionBody = NULL;
-    cg->functionVarsStart = 0;
-    cg->loopCount = 0;
-    cg->nativeCount = 0;
-    cg->functionCount = 0;
+    *cg = (Codegen){0};
     cg->context = LLVMContextCreate();
     cg->module = LLVMModuleCreateWithNameInContext("lotus", cg->context);
     cg->builder = LLVMCreateBuilderInContext(cg->context);
@@ -90,4 +86,16 @@ int codegenProgram(const ProgramNode *program, bool debug, const char *irPath, c
     if (debug) printf("\n\n###### EXECUTED MAIN FUNCTION IN %.0f ms:\nExit code: %d\n", elapsed, result);
     LLVMDisposeExecutionEngine(engine);
     return result;
+}
+
+void freeCodegenTables(void) {
+    for (int i = 0; i < cg->functionCount; i++) free(cg->functions[i].args);
+    for (int i = 0; i < cg->nativeCount; i++) {
+        free(cg->natives[i].name);
+        free(cg->natives[i].args);
+    }
+    free(cg->vars);
+    free(cg->loops);
+    free(cg->functions);
+    free(cg->natives);
 }

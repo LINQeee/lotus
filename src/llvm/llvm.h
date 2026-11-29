@@ -1,10 +1,6 @@
 #ifndef LLVM_H
 #define LLVM_H
 #include <stdbool.h>
-// magic number to be honest TODO: dynamic var realloc
-#define MAX_VARS 4096
-#define MAX_LOOP_DEPTH 256
-#define MAX_NATIVE 256
 
 #include "../parser/parser.h"
 #include "generator/expression/functions.h"
@@ -31,17 +27,21 @@ typedef struct {
 
     LLVMValueRef mainFunction;
 
-    LLVMVariable vars[MAX_VARS];
+    LLVMVariable *vars;
+    int varsCapacity;
     int varsCount;
     int functionVarsStart;
 
-    LoopContext loops[MAX_LOOP_DEPTH];
+    LoopContext *loops;
+    int loopsCapacity;
     int loopCount;
 
-    LLVMNativeFunction natives[MAX_NATIVE];
+    LLVMNativeFunction *natives;
+    int nativesCapacity;
     int nativeCount;
 
-    LLVMUserFunction functions[256];
+    LLVMUserFunction *functions;
+    int functionsCapacity;
     int functionCount;
 
     LLVMTypeRef i64Type;
@@ -59,4 +59,5 @@ extern Codegen *cg;
 int codegenProgram(const ProgramNode *program, bool debug, const char *irPath, const char *outputBuildPath);
 
 void initCodegen();
+void freeCodegenTables(void);
 #endif

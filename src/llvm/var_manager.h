@@ -5,7 +5,7 @@
 #include "./types.h"
 
 typedef struct {
-    char name[64];
+    const char *name;
     LLVMValueRef storage;
     Type *type;
     LLVMValueRef relatedFn;

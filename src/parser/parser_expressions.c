@@ -67,11 +67,15 @@ static Node *parsePostfix(Node *operand) {
             MemberNode *field = newMemberNode(operand, member.value, member.location);
             operand = (Node *)field;
             if (matchCurrent(TOKEN_LPAREN)) {
-                Node **args = mallocSafe(MAX_ARGS * sizeof(Node *));
+                Node **args = mallocSafe(sizeof(Node *));
                 int count = 1;
+                int capacity = 1;
                 args[0] = field->object;
                 if (!isCurrent(TOKEN_RPAREN)) do {
-                        if (count >= MAX_ARGS) exitWithError("Too many method arguments");
+                        if (count == capacity) {
+                            capacity *= 2;
+                            args = reallocSafe(args, capacity * sizeof(Node *));
+                        }
                         args[count++] = parseExpressionPrec(0);
                     } while (matchCurrent(TOKEN_COMMA));
                 expect(TOKEN_RPAREN);
@@ -148,11 +152,15 @@ static Node *parsePrimary() {
         IdentifierNode *idN = newIdentifierNode(id.value, functionType, id.location);
         advance(); // skip (
 
-        Node **args = mallocSafe(sizeof(Node *) * MAX_ARGS);
+        Node **args = NULL;
         int argsCount = 0;
+        int capacity = 0;
         if (!isCurrent(TOKEN_RPAREN)) {
             do {
-                if (argsCount >= MAX_ARGS) exitWithError("Too many function arguments");
+                if (argsCount == capacity) {
+                    capacity = capacity ? capacity * 2 : 8;
+                    args = reallocSafe(args, capacity * sizeof(Node *));
+                }
                 args[argsCount++] = parseExpressionPrec(0);
             } while (matchCurrent(TOKEN_COMMA));
         }

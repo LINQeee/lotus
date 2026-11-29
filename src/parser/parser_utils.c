@@ -61,7 +61,7 @@ FunctionNode *newFunctionNode(const char *name, Type *returnType, SourceLocation
     func->base.type = NODE_FUNCTION;
     func->base.location = location;
     func->base.dataType = returnType;
-    if (strlen(name) >= sizeof(func->name)) diagnosticError(parserSource, location, "Function name is too long");
+    func->name = mallocSafe(strlen(name) + 1);
     strcpy(func->name, name);
     return func;
 }
@@ -95,7 +95,7 @@ IdentifierNode *newIdentifierNode(const char *name, Type *type, SourceLocation l
     node->base.type = NODE_IDENTIFIER;
     node->base.location = location;
     node->base.dataType = type;
-    if (strlen(name) >= sizeof(node->name)) diagnosticError(parserSource, location, "Identifier is too long");
+    node->name = mallocSafe(strlen(name) + 1);
     strcpy(node->name, name);
     return node;
 }

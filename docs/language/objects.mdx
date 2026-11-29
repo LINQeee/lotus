@@ -76,5 +76,3 @@ Field assignments support `=`, `+=`, `-=`, `*=`, `/=` and `%=` when the field ty
 ## Current limits
 
 Object shapes, spread, inheritance, nullable fields, object arrays and recursive field types are not implemented. Objects cannot be compared or passed to native functions, including `print`; print their scalar fields or method results instead.
-
-Methods support at most 31 explicit parameters. The current backend allows 256 user functions in total, including methods and generated field-default functions. Qualified method names must fit within 63 bytes.

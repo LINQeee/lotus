@@ -6,9 +6,9 @@
 #include "../../../parser/parser.h"
 
 typedef struct {
-    char name[64];
+    const char *name;
     int argc;
-    Type *args[32];
+    Type **args;
     Type *returnType;
     LLVMTypeRef fnType;
     LLVMValueRef llvmFunction;

@@ -1,12 +1,12 @@
-#include "native_functions.h"
-
-#include <stdbool.h>
+#include <stdlib.h>
 #include <string.h>
+#include <stdbool.h>
 #include <llvm-c/Core.h>
 #include <llvm-c/Support.h>
 #include <llvm-c/Types.h>
 
 #include "../../../utils/cutils.h"
+#include "native_functions.h"
 #include "../../llvm.h"
 #include "../../../type_checker/type_checker.h"
 #include "../../types.h"
@@ -92,9 +92,16 @@ LLVMTypeRef convertType(Type *type) {
 }
 
 void prepareNativeFunction(const LotusFunctionInfo *info) {
+    if (cg->nativeCount == cg->nativesCapacity) {
+        cg->nativesCapacity = cg->nativesCapacity ? cg->nativesCapacity * 2 : 16;
+        cg->natives = reallocSafe(cg->natives, cg->nativesCapacity * sizeof(LLVMNativeFunction));
+    }
     LLVMNativeFunction *native = &cg->natives[cg->nativeCount++];
 
-    strcpy(native->name, info->name);
+    char *name = mallocSafe(strlen(info->name) + 1);
+    strcpy(name, info->name);
+    native->name = name;
+    native->args = info->argc ? mallocSafe(info->argc * sizeof(Type *)) : NULL;
 
     native->returnType = fromNativeType(info->returnType);
     native->argc = info->argc;
@@ -104,11 +111,12 @@ void prepareNativeFunction(const LotusFunctionInfo *info) {
 
     for (int i = 0; i < info->argc; i++) native->args[i] = fromNativeType(info->args[i]);
 
-    LLVMTypeRef params[32];
+    LLVMTypeRef *params = mallocSafe((info->argc + 1) * sizeof(LLVMTypeRef));
     if (info->variadic) params[0] = cg->i32Type;
     for (int i = 0; i < info->argc; i++) params[info->variadic ? i + 1 : i] = convertType(native->args[i]);
 
     LLVMTypeRef fnType = LLVMFunctionType(convertType(native->returnType), params, info->argc, info->variadic);
+    free(params);
     native->fnType = fnType;
 
     native->llvmFunction = LLVMAddFunction(cg->module, native->name, fnType);

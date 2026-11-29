@@ -1,3 +1,6 @@
+#include "cutils.h"
+#include <stdlib.h>
+#include <string.h>
 // AI  ALERT THIS ENTIRE FILE GENERATES AI, I'm too lazy to change log formatting
 #include <stdio.h>
 #include <stdbool.h>
@@ -24,8 +27,9 @@ static void printNode(const Node *node, const char *prefix, bool isLast) {
         return;
     }
 
-    char childPrefix[1024];
-    makeChildPrefix(prefix, isLast, childPrefix, sizeof(childPrefix));
+    size_t capacity = strlen(prefix) + 16;
+    char *childPrefix = mallocSafe(capacity);
+    makeChildPrefix(prefix, isLast, childPrefix, capacity);
 
     switch (node->type) {
         case NODE_CLASS: {
@@ -337,6 +341,7 @@ static void printNode(const Node *node, const char *prefix, bool isLast) {
             printf("Unknown node type: %d\n", node->type);
             break;
     }
+    free(childPrefix);
 }
 
 void printAST(const ProgramNode *node) {

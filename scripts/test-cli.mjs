@@ -243,3 +243,83 @@ test('array bounds fail at runtime in both execution modes', () => {
     assert.equal(executable.status, 1)
     assert.match(executable.stderr, /Array index 1 out of bounds for length 1/)
 })
+
+// Generate large inputs here to keep boundary tests readable and avoid giant fixtures
+const checkDynamicProgram = (name, text, expected, libs = path.join(root, 'libs')) => {
+    const file = path.join(temp, `${name}.lt`)
+    fs.writeFileSync(file, text)
+    const checked = run(['check', '--libs', libs, file])
+    assert.equal(checked.status, 0, checked.stderr)
+    const jit = run(['run', '--libs', libs, file])
+    assert.equal(jit.status, 0, jit.stderr)
+    assert.equal(jit.stdout.replaceAll('\r\n', '\n'), expected)
+    const built = run(['build', '--libs', libs, file])
+    assert.equal(built.status, 0, built.stderr)
+    const aot = spawnSync(`${file}${suffix}`, {cwd: temp, encoding: 'utf8'})
+    assert.equal(aot.status, 0, aot.stderr)
+    assert.equal(aot.stdout.replaceAll('\r\n', '\n'), expected)
+    return file
+}
+
+test('function tables and identifiers grow beyond former limits', () => {
+    const name = `function_${'long_name_'.repeat(30)}`
+    const functions = Array.from({length: 300}, (_, i) => `fn f${i}(): int {\n    return ${i}\n}\n`).join('\n')
+    checkDynamicProgram('many-functions', `${functions}\nfn ${name}(): int {\n    return f299()\n}\nprint(${name}())\n`, '299\n')
+})
+
+test('variable tables grow and preserve shadowed bindings', () => {
+    const declarations = Array.from({length: 4200}, (_, i) => `int v${i} = ${i}`).join('\n')
+    checkDynamicProgram('many-variables', `${declarations}\nif true {\n    int v4199 = 42\n    print(v4199)\n}\nprint(v4199)\n`, '42\n4199\n')
+})
+
+test('user, method and variadic calls accept more than 256 arguments', () => {
+    const params = Array.from({length: 300}, (_, i) => `    p${i}: int`).join(',\n')
+    const args = Array.from({length: 300}, (_, i) => `    ${i}`).join(',\n')
+    checkDynamicProgram('many-arguments', `fn last(\n${params}\n): int {\n    return p299\n}\nclass Box {\n    fn last(\n${params}\n): int {\n        return p299\n    }\n}\nBox box = {}\nprint(last(\n${args}\n))\nprint(box.last(\n${args}\n))\nprint(\n${Array(300).fill('    "x"').join(',\n')}\n)\n`, `299\n299\n${'x'.repeat(300)}\n`)
+})
+
+test('loop stack and AST indentation grow beyond former limits', () => {
+    const depth = 270
+    const lines = Array.from({length: depth}, (_, i) => `${'    '.repeat(i)}for i${i} in 0..!1 {`)
+    lines.push(`${'    '.repeat(depth)}print(42)`)
+    for (let i = depth - 1; i >= 0; i--) lines.push(`${'    '.repeat(i)}}`)
+    const file = checkDynamicProgram('nested-loops', `${lines.join('\n')}\n`, '42\n')
+    const debug = spawnSync(compiler, ['check', '--debug', file], {
+        cwd: temp, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024,
+        env: {...process.env, LOTUS_LIBS: path.join(root, 'libs')}
+    })
+    assert.equal(debug.status, 0, debug.stderr)
+    assert.match(debug.stdout, /i269/)
+})
+
+test('native registrations copy dynamic names and signatures', () => {
+    const directory = path.join(temp, 'native-dynamic')
+    fs.mkdirSync(directory)
+    const cFile = path.join(directory, 'dynamic.c')
+    const library = path.join(directory, process.platform === 'win32' ? 'dynamic.dll' : process.platform === 'darwin' ? 'libdynamic.dylib' : 'libdynamic.so')
+    const params = Array.from({length: 40}, (_, i) => `int p${i}`).join(', ')
+    fs.writeFileSync(cFile, `#include "lotus.h"
+#include <stdio.h>
+LOTUS_EXPORT int LOTUS_CALL native_function_with_a_name_longer_than_the_previous_sixty_three_byte_limit_299(${params}) {
+    return p39;
+}
+LOTUS_EXPORT void LOTUS_CALL show(int value) {
+    printf("%d\\n", value);
+}
+LOTUS_NATIVE_LIBRARY {
+    char name[256];
+    NativeType args[40];
+    for (int i = 0; i < 40; i++) args[i] = LOTUS_I32;
+    for (int i = 0; i < 300; i++) {
+        snprintf(name, sizeof(name), "native_function_with_a_name_longer_than_the_previous_sixty_three_byte_limit_%d", i);
+        reg(&(LotusFunctionInfo){.name = name, .returnType = LOTUS_I32, .argc = 40, .args = args, .fn = native_function_with_a_name_longer_than_the_previous_sixty_three_byte_limit_299});
+    }
+    LOTUS_FUNCTION(show, LOTUS_VOID, LOTUS_I32);
+}
+`)
+    const flags = process.platform === 'darwin' ? ['-dynamiclib'] : ['-shared', '-fPIC']
+    const built = spawnSync(process.env.CC ?? 'cc', [...flags, '-I', path.join(root, 'lotus-core'), cFile, '-o', library], {encoding: 'utf8'})
+    assert.equal(built.status, 0, built.stderr)
+    const args = Array.from({length: 40}, (_, i) => `    ${i}`).join(',\n')
+    checkDynamicProgram('native-tables', `show(native_function_with_a_name_longer_than_the_previous_sixty_three_byte_limit_299(\n${args}\n))\n`, '39\n', directory)
+})

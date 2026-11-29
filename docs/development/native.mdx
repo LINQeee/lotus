@@ -38,6 +38,8 @@ print(twice(21))
 
 The loader calls each library's `lotusRegister` entry point. Export functions under their registered names. Keep lotus-core in the [selected library directory](/cli#native-libraries) for standard functions.
 
+`LotusFunctionInfo.args` is a pointer to `argc` native types, with no fixed-size argument array. Registration copies the name and types before the callback returns. Rebuild native libraries with the current `lotus.h`; the registration structure is ABI-incompatible with the former inline array. The macros provide temporary argument storage for the synchronous callback.
+
 ## Native types
 
 | Lotus type | Tag | C representation |

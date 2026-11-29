@@ -108,11 +108,15 @@ static Node *parseFunction() {
     Token funcName = expect(TOKEN_IDENTIFIER);
     expect(TOKEN_LPAREN);
 
-    IdentifierNode **params = malloc(sizeof(IdentifierNode *) * MAX_ARGS);
+    IdentifierNode **params = NULL;
     int paramCount = 0;
+    int capacity = 0;
     if (!isCurrent(TOKEN_RPAREN)) {
         do {
-            if (paramCount >= MAX_ARGS) exitWithError("Too many function parameters");
+            if (paramCount == capacity) {
+                capacity = capacity ? capacity * 2 : 8;
+                params = reallocSafe(params, capacity * sizeof(IdentifierNode *));
+            }
 
             params[paramCount++] = parseParameter();
         } while (matchCurrent(TOKEN_COMMA));

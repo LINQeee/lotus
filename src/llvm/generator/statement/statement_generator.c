@@ -143,7 +143,10 @@ static void generateArrayFor(const ForNode *node) {
     LLVMValueRef value = LLVMBuildLoad2(cg->builder, convertType(elementType), address, "array.element");
     retainIfNeeded(elementType, value);
     createLoopStorage(node->variable->name, elementType, value);
-    if (cg->loopCount >= MAX_LOOP_DEPTH) exitWithError("Too many nested loops");
+    if (cg->loopCount == cg->loopsCapacity) {
+        cg->loopsCapacity = cg->loopsCapacity ? cg->loopsCapacity * 2 : 16;
+        cg->loops = reallocSafe(cg->loops, cg->loopsCapacity * sizeof(LoopContext));
+    }
     cg->loops[cg->loopCount++] =
         (LoopContext){.breakBlock = exitBlock, .continueBlock = stepBlock, .varsStart = iterationVarsStart};
     generateNode(node->body);
@@ -177,7 +180,10 @@ static void generateFor(const ForNode *node) {
 
     LLVMMoveBuilderToEnd(bodyBlock);
     LoopContext loop = {.breakBlock = exitBlock, .continueBlock = stepBlock, .varsStart = cg->varsCount};
-    if (cg->loopCount >= MAX_LOOP_DEPTH) exitWithError("Too many nested loops");
+    if (cg->loopCount == cg->loopsCapacity) {
+        cg->loopsCapacity = cg->loopsCapacity ? cg->loopsCapacity * 2 : 16;
+        cg->loops = reallocSafe(cg->loops, cg->loopsCapacity * sizeof(LoopContext));
+    }
     cg->loops[cg->loopCount++] = loop;
     generateScopedNode(node->body);
     cg->loopCount--;
@@ -205,7 +211,10 @@ static void generateWhile(const WhileNode *node) {
     loop.breakBlock = exitBlock;
     loop.varsStart = cg->varsCount;
     loop.continueBlock = condBlock;
-    if (cg->loopCount >= MAX_LOOP_DEPTH) exitWithError("Too many nested loops");
+    if (cg->loopCount == cg->loopsCapacity) {
+        cg->loopsCapacity = cg->loopsCapacity ? cg->loopsCapacity * 2 : 16;
+        cg->loops = reallocSafe(cg->loops, cg->loopsCapacity * sizeof(LoopContext));
+    }
     cg->loops[cg->loopCount++] = loop;
 
     generateScopedNode(node->body);

@@ -1,9 +1,11 @@
+#include <stdlib.h>
 #include <string.h>
 #include <stddef.h>
 #include <llvm-c/Types.h>
 #include <llvm-c/Core.h>
 #include <stdbool.h>
 
+#include "../../../utils/cutils.h"
 #include "internal/array_runtime.h"
 #include "lotus.h"
 #include "../../utils/llvm_extension.h"
@@ -12,7 +14,6 @@
 #include "native_functions.h"
 #include "expression_generator.h"
 #include "../../llvm.h"
-#include "../../../utils/cutils.h"
 #include "../../types.h"
 #include "../../../parser/parser.h"
 #include "../../../parser/objects.h"
@@ -185,8 +186,8 @@ static LLVMValueRef buildLotusValue(Type *type, LLVMValueRef value) {
 
 LLVMValueRef generateNativeCall(const CallNode *node) {
     LLVMNativeFunction *native = findNative(node->callee->name);
-    LLVMValueRef values[MAX_ARGS];
-    LLVMValueRef args[MAX_ARGS + 1];
+    LLVMValueRef *values = node->argumentCount ? mallocSafe(node->argumentCount * sizeof(LLVMValueRef)) : NULL;
+    LLVMValueRef *args = mallocSafe((node->argumentCount + 1) * sizeof(LLVMValueRef));
     unsigned count = 0;
 
     // Variadic native functions receive the argument count before their values
@@ -200,5 +201,7 @@ LLVMValueRef generateNativeCall(const CallNode *node) {
 
     LLVMValueRef result = LLVMBuildCall2(cg->builder, native->fnType, native->llvmFunction, args, count, "");
     for (int i = 0; i < node->argumentCount; i++) releaseIfNeeded(node->arguments[i]->dataType, values[i]);
+    free(values);
+    free(args);
     return result;
 }

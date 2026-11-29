@@ -159,10 +159,6 @@ static void collectFunctions(TypeChecker *checker, const ProgramNode *program) {
         if (node->type != NODE_FUNCTION) continue;
 
         FunctionNode *function = (FunctionNode *)node;
-        if (function->paramCount > 32)
-            diagnosticError(checker->scriptContent, node->location, "functions support at most 32 parameters");
-        if (checker->functionCount >= 256)
-            diagnosticError(checker->scriptContent, node->location, "too many functions");
         Type **parameterTypes = NULL;
 
         if (function->paramCount > 0) {
@@ -376,6 +372,8 @@ static Type *checkMethodCall(TypeChecker *checker, MethodCallNode *node) {
     if (!method)
         diagnosticError(checker->scriptContent, node->base.location, "unknown method '%s' in %s", node->member->name,
                         type->name);
+    free(node->call->callee->name);
+    node->call->callee->name = mallocSafe(strlen(method->name) + 1);
     strcpy(node->call->callee->name, method->name);
     return node->base.dataType = checkCall(checker, node->call);
 }

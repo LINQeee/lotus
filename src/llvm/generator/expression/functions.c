@@ -1,11 +1,12 @@
-#include "native_caller.h"
-#include "functions.h"
-
+#include <stdlib.h>
+#include <string.h>
 #include <llvm-c/Core.h>
 #include <llvm-c/Types.h>
-#include <string.h>
 #include <stdio.h>
 
+#include "../../../utils/cutils.h"
+#include "native_caller.h"
+#include "functions.h"
 #include "../../../parser/parser.h"
 #include "../../llvm.h"
 #include "native_functions.h"
@@ -19,14 +20,19 @@ void collectFunctions(const Node *node) {
     if (node->type == NODE_FUNCTION) {
         const FunctionNode *fn = (const FunctionNode *)node;
 
+        if (cg->functionCount == cg->functionsCapacity) {
+            cg->functionsCapacity = cg->functionsCapacity ? cg->functionsCapacity * 2 : 16;
+            cg->functions = reallocSafe(cg->functions, cg->functionsCapacity * sizeof(LLVMUserFunction));
+        }
         LLVMUserFunction *f = &cg->functions[cg->functionCount++];
 
-        strcpy(f->name, fn->name);
+        f->name = fn->name;
+        f->args = fn->paramCount ? mallocSafe(fn->paramCount * sizeof(Type *)) : NULL;
 
         f->argc = fn->paramCount;
         f->returnType = fn->base.dataType;
 
-        LLVMTypeRef params[32];
+        LLVMTypeRef *params = fn->paramCount ? mallocSafe(fn->paramCount * sizeof(LLVMTypeRef)) : NULL;
 
         for (int i = 0; i < fn->paramCount; i++) {
             f->args[i] = fn->params[i]->base.dataType;
@@ -36,12 +42,15 @@ void collectFunctions(const Node *node) {
 
         LLVMTypeRef type = LLVMFunctionType(convertType(fn->base.dataType), params, f->argc, 0);
 
+        free(params);
         f->fnType = type;
 
-        char symbol[80];
-        snprintf(symbol, sizeof(symbol), "$lotus.%s", f->name);
+        size_t length = strlen(f->name) + sizeof("$lotus.");
+        char *symbol = mallocSafe(length);
+        snprintf(symbol, length, "$lotus.%s", f->name);
         f->llvmFunction = LLVMAddFunction(cg->module, symbol, type);
         LLVMSetLinkage(f->llvmFunction, LLVMInternalLinkage);
+        free(symbol);
     } else {
         switch (node->type) {
             case NODE_PROGRAM: {
@@ -118,7 +127,7 @@ LLVMValueRef generateCall(const CallNode *node) {
     LLVMUserFunction *fn = findFunction(name);
 
     if (fn) {
-        LLVMValueRef args[32];
+        LLVMValueRef *args = node->argumentCount ? mallocSafe(node->argumentCount * sizeof(LLVMValueRef)) : NULL;
 
         for (int i = 0; i < node->argumentCount; i++) {
             args[i] = generateExpression(node->arguments[i]);
@@ -128,6 +137,7 @@ LLVMValueRef generateCall(const CallNode *node) {
         for (int i = 0; i < node->argumentCount; i++) {
             releaseIfNeeded(node->arguments[i]->dataType, args[i]);
         }
+        free(args);
         return result;
     }
 

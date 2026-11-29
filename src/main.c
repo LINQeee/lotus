@@ -113,6 +113,7 @@ int main(int argc, char **argv) {
         sprintf(outputBuildPath, "%s%s", options.file, EXECUTABLE_SUFFIX);
     }
     int result = options.check ? 0 : codegenProgram(program, options.debug, options.irPath, outputBuildPath);
+    freeCodegenTables();
     free(outputBuildPath);
     LLVMDisposeMemoryBuffer(buffer);
     return result;

@@ -53,13 +53,15 @@ void prepareObjectCodegen() {
         for (size_t j = 0; j < type->fieldCount; j++) fields[j + 1] = convertType(type->fields[j].type);
         LLVMStructSetBody(object->layout, fields, type->fieldCount + 1, false);
         free(fields);
-        char name[80];
-        snprintf(name, sizeof(name), "$object.retain.%zu", i);
+        size_t length = snprintf(NULL, 0, "$object.release.%zu", i) + 1;
+        char *name = mallocSafe(length);
+        snprintf(name, length, "$object.retain.%zu", i);
         object->retain = LLVMAddFunction(cg->module, name, lifetimeType);
         LLVMSetLinkage(object->retain, LLVMInternalLinkage);
-        snprintf(name, sizeof(name), "$object.release.%zu", i);
+        snprintf(name, length, "$object.release.%zu", i);
         object->release = LLVMAddFunction(cg->module, name, lifetimeType);
         LLVMSetLinkage(object->release, LLVMInternalLinkage);
+        free(name);
     }
     for (size_t i = 0; i < classCount; i++) {
         ClassNode *type = classes[i];

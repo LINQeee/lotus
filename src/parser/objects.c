@@ -1,3 +1,4 @@
+#include <stdlib.h>
 #include "../type_checker/diagnostics.h"
 #include "objects.h"
 
@@ -44,8 +45,7 @@ Node *parseClassDeclaration() {
     while (!isCurrent(TOKEN_RBRACE) && !isCurrent(TOKEN_EOF)) {
         if (isCurrent(TOKEN_FUNCTION)) {
             FunctionNode *method = (FunctionNode *)parseStatement();
-            if (method->paramCount > 31)
-                diagnosticError(parserSource, method->base.location, "Methods support at most 31 parameters");
+            method->params = reallocSafe(method->params, (method->paramCount + 1) * sizeof(IdentifierNode *));
             memmove(method->params + 1, method->params, method->paramCount * sizeof(IdentifierNode *));
             method->params[0] = newIdentifierNode("this", type->base.dataType, method->base.location);
             method->paramCount++;
@@ -84,19 +84,21 @@ void appendClassFunctions(ProgramNode *program) {
         ClassNode *type = classes[i];
         for (size_t j = 0; j < type->methodCount; j++) {
             FunctionNode *method = type->methods[j];
-            char name[64];
-            int length = snprintf(name, sizeof(name), "%s.%s", type->name, method->name);
-            if (length >= (int)sizeof(name))
-                diagnosticError(parserSource, method->base.location, "Qualified method name is too long");
-            strcpy(method->name, name);
+            size_t length = strlen(type->name) + strlen(method->name) + 2;
+            char *name = mallocSafe(length);
+            snprintf(name, length, "%s.%s", type->name, method->name);
+            free(method->name);
+            method->name = name;
             programAddStatement(program, (Node *)method);
         }
         for (size_t j = 0; j < type->fieldCount; j++) {
             ClassField *field = &type->fields[j];
             if (!field->defaultValue) continue;
-            char name[64];
-            snprintf(name, sizeof(name), "$default.%zu.%zu", i, j);
+            size_t length = snprintf(NULL, 0, "$default.%zu.%zu", i, j) + 1;
+            char *name = mallocSafe(length);
+            snprintf(name, length, "$default.%zu.%zu", i, j);
             field->initializer = newFunctionNode(name, field->type, field->location);
+            free(name);
             field->initializer->paramCount = 0;
             field->initializer->params = NULL;
             field->initializer->body = (Node *)newReturnNode(field->defaultValue, field->location);
