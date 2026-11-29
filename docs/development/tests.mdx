@@ -14,6 +14,25 @@ node tools/lotus-test/bin/lotus-test.mjs loops/for
 
 The runner builds the compiler and runtime before testing. Each `.lt` file runs in a separate process with a temporary working directory.
 
+## Execution modes
+
+```sh
+lotus-test --mode jit
+lotus-test --mode aot
+lotus-test --mode both
+lotus-test objects --mode both
+```
+
+`jit` is the default. `aot` copies each source into a temporary directory, builds an executable and runs it. `both` runs every selected case independently in both modes; a failure in either mode fails the suite. Source files and build artifacts in the checkout are left untouched.
+
+All modes use the same `.lt` directives. AOT checks `ir` and entry-block allocations against compiler output, and checks stdout and runtime diagnostics against the executable. An expected compiler error must occur during compilation, not execution. Runtime `log` assertions cannot be satisfied by the compiler's own cleanup logs.
+
+`runtime: "memory"` uses the instrumented runtime in both modes. The existing memory harness requires macOS and Clang; this does not imply sanitizer support on other platforms.
+
+Set `mode` to `jit`, `aot` or `both` in `lotus-test-config.json`; `--mode` overrides it. AOT compilation uses `setupTimeout`; executable execution uses `timeout`. In JIT mode, `timeout` covers compilation and execution together.
+
+Reports and log filenames identify each mode. A suite of 100 files produces 200 results in `both` mode. Run the runner's own checks with `npm test --prefix tools/lotus-test`.
+
 ## Write a test
 
 Place it under `tests/<feature>/`, with a descriptive filename:
@@ -53,6 +72,7 @@ All directive values use JSON. Exactly one `expect`, `error` or `runtime-error` 
 
 | Option | Effect |
 | --- | --- |
+| `--mode jit\|aot\|both` | Override the execution mode |
 | `--no-build` | Reuse compiler/runtime binaries; memory instrumentation still builds |
 | `--compiler PATH` | Choose another compiler executable |
 | `--timeout SECONDS` | Set the per-test deadline |
@@ -65,7 +85,7 @@ Exit codes: **0** pass, **1** failed cases, **2** setup or selection error.
 
 ## Configuration
 
-`lotus-test-config.json` is located by searching upward from the working directory. All fields are required; values come from the config, not built-in defaults.
+`lotus-test-config.json` is located by searching upward from the working directory. All fields except `mode` are required; `mode` defaults to `jit` for existing configurations.
 
 | Fields | Purpose |
 | --- | --- |
@@ -76,6 +96,7 @@ Exit codes: **0** pass, **1** failed cases, **2** setup or selection error.
 | `timeout`, `setupTimeout` | Positive deadlines in seconds |
 | `build`, `verbose` | Build before tests; list individual results |
 | `runtime` | Default runtime mode |
+| `mode` | `jit`, `aot` or `both`; defaults to `jit` |
 | `entryAllocas` | Check that stack allocations stay in entry blocks |
 
 Config paths are relative to the config file. CLI options override config; CLI `--compiler` is relative to the working directory. The checked-in config enables entry-allocation checks.

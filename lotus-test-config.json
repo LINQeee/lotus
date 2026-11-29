@@ -10,5 +10,6 @@
   "build": true,
   "verbose": false,
   "runtime": "normal",
-  "entryAllocas": true
+  "entryAllocas": true,
+  "mode": "both"
 }
