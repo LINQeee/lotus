@@ -4,7 +4,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-#include "../lexer/lexer.h"
+#include "../source.h"
+#include "source_location.h"
 
 static const char *findLineStart(const char *source, size_t targetLine) {
     const char *lineStart = source;
@@ -42,7 +43,7 @@ static size_t digits(size_t value) {
     return result;
 }
 
-_Noreturn void diagnosticError(const char *scriptContent, SourceLocation location, const char *format, ...) {
+_Noreturn void diagnosticError(SourceLocation location, const char *format, ...) {
     fprintf(stderr, "error: ");
 
     va_list args;
@@ -52,11 +53,10 @@ _Noreturn void diagnosticError(const char *scriptContent, SourceLocation locatio
 
     fprintf(stderr, "\n");
 
-    fprintf(stderr, " --> %s:%zu:%zu\n", location.file, location.line, location.column);
+    fprintf(stderr, " --> %s:%zu:%zu\n", location.source->path, location.line, location.column);
 
-    const char *lineStart = findLineStart(scriptContent, location.line);
-
-    if (!lineStart) exit(EXIT_FAILURE);
+    if (!location.source->text) exit(EXIT_FAILURE);
+    const char *lineStart = findLineStart(location.source->text, location.line);
 
     size_t length = lineLength(lineStart);
 

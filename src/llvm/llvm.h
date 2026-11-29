@@ -59,5 +59,5 @@ extern Codegen *cg;
 int codegenProgram(const ProgramNode *program, bool debug, const char *irPath, const char *outputBuildPath);
 
 void initCodegen();
-void freeCodegenTables(void);
+void freeCodegenTables();
 #endif

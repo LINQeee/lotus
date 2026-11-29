@@ -4,13 +4,16 @@
 #include <stdbool.h>
 #include <string.h>
 
+#include "../source.h"
+#include "../type_checker/diagnostics.h"
 #include "../utils/cutils.h"
+#include "source_location.h"
 
 static const char *source;
 static size_t position;
 static size_t line = 1;
 static size_t column = 1;
-static const char *currentFilePath;
+static SourceFile *currentSource;
 
 typedef struct {
     const char *word;
@@ -42,10 +45,10 @@ static const Keyword KEYWORDS[] = {
     {"new", TOKEN_NEW},
 };
 
-static char current() {
+static char currentChar() {
     return source[position];
 }
-static char advance() {
+static char advanceChar() {
     char c = source[position++];
 
     if (c == '\n') {
@@ -62,17 +65,18 @@ static bool match(const char *text) {
     return strncmp(source + position, text, length) == 0;
 }
 static void skipWhitespaces() {
-    while (isspace((unsigned char)current())) advance();
+    while (isspace((unsigned char)currentChar())) advanceChar();
 
     if (match("//")) {
-        while (current() != '\0' && current() != '\n') advance();
+        while (currentChar() != '\0' && currentChar() != '\n') advanceChar();
         skipWhitespaces();
     }
     if (match("/*")) {
-        while (current() != '\0' && !match("*/")) advance();
-        if (current() == '\0') exitWithError("Unterminated block comment");
-        advance();
-        advance();
+        while (currentChar() != '\0' && !match("*/")) advanceChar();
+        if (currentChar() == '\0')
+            diagnosticError((SourceLocation){currentSource, line, column, 0}, "Unterminated block comment");
+        advanceChar();
+        advanceChar();
         skipWhitespaces();
     }
 }
@@ -88,7 +92,7 @@ static char *copySource(size_t start, size_t length) {
 static Token makeToken(TokenKind type, int length) {
     Token token = {type, copySource(position, length)};
 
-    for (size_t i = 0; i < length; i++) advance();
+    for (size_t i = 0; i < length; i++) advanceChar();
 
     return token;
 }
@@ -103,7 +107,7 @@ static TokenKind getKeywordType(const char *word) {
 static Token readIdentifier() {
     size_t start = position;
 
-    while (isalnum((unsigned char)current()) || current() == '_') advance();
+    while (isalnum((unsigned char)currentChar()) || currentChar() == '_') advanceChar();
 
     size_t length = position - start;
 
@@ -115,17 +119,17 @@ static Token readIdentifier() {
 static Token readNumber() {
     size_t start = position;
 
-    while (isdigit((unsigned char)current())) advance();
+    while (isdigit((unsigned char)currentChar())) advanceChar();
 
-    if (current() == '.' && !match("..")) {
-        advance();
+    if (currentChar() == '.' && !match("..")) {
+        advanceChar();
 
-        while (isdigit((unsigned char)current())) advance();
+        while (isdigit((unsigned char)currentChar())) advanceChar();
     }
 
-    if (current() == 'L' || current() == 'l' || current() == 'F' || current() == 'f' || current() == 'D' ||
-        current() == 'd') {
-        advance();
+    if (currentChar() == 'L' || currentChar() == 'l' || currentChar() == 'F' || currentChar() == 'f' ||
+        currentChar() == 'D' || currentChar() == 'd') {
+        advanceChar();
     }
 
     size_t length = position - start;
@@ -133,38 +137,38 @@ static Token readNumber() {
     return (Token){TOKEN_NUMBER, copySource(start, length)};
 }
 static Token readString(char endSymbol) {
-    advance();
+    advanceChar();
 
     size_t capacity = 16;
     size_t length = 0;
 
     char *value = mallocSafe(capacity);
 
-    while (current() != endSymbol && current() != '\0') {
-        char c = advance();
+    while (currentChar() != endSymbol && currentChar() != '\0') {
+        char c = advanceChar();
 
         if (c == '\\') {
-            switch (current()) {
+            switch (currentChar()) {
                 case 'n':
-                    advance();
+                    advanceChar();
                     c = '\n';
                     break;
                 case 't':
-                    advance();
+                    advanceChar();
                     c = '\t';
                     break;
                 case '\\':
-                    advance();
+                    advanceChar();
                     c = '\\';
                     break;
                 case '\'':
                     if (endSymbol != '\'') break;
-                    advance();
+                    advanceChar();
                     c = '\'';
                     break;
                 case '"':
                     if (endSymbol != '"') break;
-                    advance();
+                    advanceChar();
                     c = '"';
                     break;
                 default: break;
@@ -179,8 +183,9 @@ static Token readString(char endSymbol) {
         value[length++] = c;
     }
 
-    if (current() != endSymbol) exitWithError("Unterminated string literal");
-    advance();
+    if (currentChar() != endSymbol)
+        diagnosticError((SourceLocation){currentSource, line, column, 0}, "Unterminated string literal");
+    advanceChar();
 
     value[length] = '\0';
 
@@ -204,7 +209,7 @@ static Token readSymbol() {
     if (match("&&")) return makeToken(TOKEN_AND, 2);
     if (match("||")) return makeToken(TOKEN_OR, 2);
 
-    switch (current()) {
+    switch (currentChar()) {
         case '.': return makeToken(TOKEN_DOT, 1);
         case '!': return makeToken(TOKEN_EXCLAMATION, 1);
         case '-': return makeToken(TOKEN_MINUS, 1);
@@ -228,16 +233,16 @@ static Token readSymbol() {
         case '<': return makeToken(TOKEN_LT, 1);
         case ':': return makeToken(TOKEN_COLON, 1);
     }
-    exitWithError("Unknown symbol: %c", current());
+    diagnosticError((SourceLocation){currentSource, line, column, 1}, "Unknown symbol: %c", currentChar());
 }
 
 static Token nextToken() {
     skipWhitespaces();
 
     size_t start = position;
-    SourceLocation location = {currentFilePath, line, column, 0};
+    SourceLocation location = {currentSource, line, column, 0};
 
-    char c = current();
+    char c = currentChar();
 
     if (c == '\0') return (Token){TOKEN_EOF, .location = location};
 
@@ -253,15 +258,15 @@ static Token nextToken() {
     return token;
 }
 
-Token *tokenize(const char *code, const char *fileName) {
+Token *tokenize(SourceFile *file) {
     size_t capacity = 64;
     Token *tokens = mallocSafe(sizeof(Token) * capacity);
 
-    source = code;
+    source = file->text;
     position = 0;
     line = 1;
     column = 1;
-    currentFilePath = fileName;
+    currentSource = file;
 
     Token t;
     size_t pos = 0;

@@ -2,10 +2,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdbool.h>
-#include <llvm-c/Core.h>
-#include <llvm-c/Types.h>
 
-#include "lexer/lexer.h"
+#include "source.h"
 #include "native_loader/native_loader.h"
 #include "parser/parser.h"
 #include "type_checker/type_checker.h"
@@ -13,6 +11,7 @@
 #include "utils/cutils.h"
 #include "llvm/llvm.h"
 #include "cli/project.h"
+#include "source_location.h"
 
 #ifdef _WIN32
 #define EXECUTABLE_SUFFIX ".exe"
@@ -26,7 +25,7 @@ typedef struct {
     bool check, debug, build, help;
 } Options;
 
-static void printHelp(void) {
+static void printHelp() {
     puts("Usage: lotus [run|build|check] [options] FILE\n"
          "       lotus new NAME PATH\n"
          "\n"
@@ -38,16 +37,6 @@ static void printHelp(void) {
          "  --debug          Print AST, IR and execution timing\n"
          "  --emit-ir FILE   Save optimized LLVM IR\n"
          "  -h, --help       Show this help");
-}
-
-static LLVMMemoryBufferRef readScript(const char *path) {
-    LLVMMemoryBufferRef buffer;
-    char *error = NULL;
-    if (LLVMCreateMemoryBufferWithContentsOfFile(path, &buffer, &error))
-        exitWithError("Cannot read '%s': %s", path, error);
-    if (memchr(LLVMGetBufferStart(buffer), '\0', LLVMGetBufferSize(buffer)))
-        exitWithError("Source '%s' contains a null byte", path);
-    return buffer;
 }
 
 static Options parseArgs(int argc, char **argv) {
@@ -97,13 +86,12 @@ int main(int argc, char **argv) {
         printHelp();
         return options.help ? 0 : 1;
     }
-    LLVMMemoryBufferRef buffer = readScript(options.file);
-    const char *source = LLVMGetBufferStart(buffer);
-    Token *tokens = tokenize(source, options.file);
-    ProgramNode *program = buildAST(tokens, source);
+    CompilationContext compilation = {0};
+    SourceFile *source = compilationLoadSource(&compilation, options.file);
+    ProgramNode *program = source->program;
     initCodegen();
     loadNativeLibraries(options.libs ? options.libs : LOTUS_RUNTIME_DIR);
-    TypeChecker *checker = typeCheckerCreate(source);
+    TypeChecker *checker = typeCheckerCreate();
     typeCheckerCheckProgram(checker, program);
     typeCheckerDestroy(checker);
     if (options.debug) printAST(program);
@@ -115,6 +103,6 @@ int main(int argc, char **argv) {
     int result = options.check ? 0 : codegenProgram(program, options.debug, options.irPath, outputBuildPath);
     freeCodegenTables();
     free(outputBuildPath);
-    LLVMDisposeMemoryBuffer(buffer);
+    compilationDestroy(&compilation);
     return result;
 }

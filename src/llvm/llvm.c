@@ -1,5 +1,7 @@
 #include <stdlib.h>
 #include "llvm.h"
+#include "../source.h"
+#include "../parser/objects.h"
 #include "executable.h"
 
 #include <llvm-c/Core.h>
@@ -40,6 +42,8 @@ void initCodegen() {
 }
 
 int codegenProgram(const ProgramNode *program, bool debug, const char *irPath, const char *outputBuildPath) {
+    classes = program->base.location.source->classes;
+    classCount = program->base.location.source->classCount;
     createMainFunctionAndGenerateCode(program);
     verifyCode();
     LLVMLinkInMCJIT();
@@ -88,7 +92,7 @@ int codegenProgram(const ProgramNode *program, bool debug, const char *irPath, c
     return result;
 }
 
-void freeCodegenTables(void) {
+void freeCodegenTables() {
     for (int i = 0; i < cg->functionCount; i++) free(cg->functions[i].args);
     for (int i = 0; i < cg->nativeCount; i++) {
         free(cg->natives[i].name);

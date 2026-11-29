@@ -20,7 +20,7 @@ typedef struct {
     bool variadic;
 } TypeFunction;
 
-TypeChecker *typeCheckerCreate(const char *fileContent);
+TypeChecker *typeCheckerCreate();
 
 void typeCheckerDestroy(TypeChecker *checker);
 

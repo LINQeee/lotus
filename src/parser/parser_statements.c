@@ -1,14 +1,15 @@
-#include "objects.h"
-#include "../type_checker/diagnostics.h"
 #include <stdlib.h>
 #include <stdbool.h>
 
+#include "objects.h"
+#include "../type_checker/diagnostics.h"
 #include "../utils/cutils.h"
 #include "./parser.h"
 #include "./parser_utils.h"
 #include "parser_expressions.h"
 #include "../lexer/lexer.h"
 #include "../llvm/types.h"
+#include "source_location.h"
 
 Node *parseStatement();
 
@@ -16,7 +17,7 @@ static Node *parseBlock() {
     if (!isCurrent(TOKEN_LBRACE)) return parseStatement();
     expect(TOKEN_LBRACE);
 
-    ProgramNode *program = newProgramNode();
+    ProgramNode *program = newProgramNode(current().location);
 
     while (!isCurrent(TOKEN_RBRACE) && !isCurrent(TOKEN_EOF)) programAddStatement(program, parseStatement());
 
@@ -164,8 +165,7 @@ Node *parseStatement() {
             if (isAssignmentOp(current().type)) {
                 Token op = advance();
                 if (target->type != NODE_IDENTIFIER && target->type != NODE_MEMBER && target->type != NODE_INDEX)
-                    diagnosticError(parserSource, target->location,
-                                    "Expected an assignable variable, field or array element");
+                    diagnosticError(target->location, "Expected an assignable variable, field or array element");
                 Node *value = parseExpression();
                 if (target->type == NODE_IDENTIFIER) {
                     if (op.type != TOKEN_EQUAL)

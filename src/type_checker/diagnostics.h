@@ -1,13 +1,8 @@
 #ifndef DIAGNOSTICS_H
 #define DIAGNOSTICS_H
 
-#include "../lexer/lexer.h"
+#include "../source_location.h"
 
-typedef struct {
-    const char *source;
-    const char *file;
-} DiagnosticContext;
-
-_Noreturn void diagnosticError(const char *scriptContent, SourceLocation location, const char *format, ...);
+_Noreturn void diagnosticError(SourceLocation location, const char *format, ...);
 
 #endif

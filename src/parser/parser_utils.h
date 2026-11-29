@@ -5,6 +5,7 @@
 #include "../lexer/lexer.h"
 #include "../llvm/types.h"
 #include "parser.h"
+#include "source_location.h"
 
 bool isComparison(TokenKind type);
 
@@ -31,7 +32,8 @@ AssignmentNode *newAssignmentNode(IdentifierNode *target, Node *value, SourceLoc
 
 DeclarationNode *newDeclarationNode(IdentifierNode *target, Node *value, SourceLocation location);
 
-ProgramNode *newProgramNode();
+ProgramNode *newProgramNode(SourceLocation location);
+void freeNode(Node *node);
 
 IfNode *newIfNode(Node *condition, Node *thenBranch, SourceLocation location);
 

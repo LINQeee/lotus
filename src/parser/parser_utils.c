@@ -1,5 +1,3 @@
-#include "../type_checker/diagnostics.h"
-#include "objects.h"
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -7,10 +5,25 @@
 #include <errno.h>
 #include <stdint.h>
 
+#include "../source.h"
+#include "../type_checker/diagnostics.h"
+#include "objects.h"
 #include "../lexer/lexer.h"
 #include "../utils/cutils.h"
 #include "parser.h"
 #include "../llvm/types.h"
+#include "source_location.h"
+
+static void *newNode(size_t size, SourceLocation location) {
+    SourceFile *file = location.source;
+    if (file->nodeCount == file->nodeCapacity) {
+        file->nodeCapacity = file->nodeCapacity ? file->nodeCapacity * 2 : 32;
+        file->nodes = reallocSafe(file->nodes, file->nodeCapacity * sizeof(Node *));
+    }
+    Node *node = mallocSafe(size);
+    file->nodes[file->nodeCount++] = node;
+    return node;
+}
 
 bool isComparison(TokenKind type) {
     return type == TOKEN_GT || type == TOKEN_LT || type == TOKEN_GE || type == TOKEN_LE || type == TOKEN_EQ ||
@@ -57,7 +70,7 @@ bool isOperator(const TokenKind type) {
 }
 
 FunctionNode *newFunctionNode(const char *name, Type *returnType, SourceLocation location) {
-    FunctionNode *func = malloc(sizeof(FunctionNode));
+    FunctionNode *func = newNode(sizeof(FunctionNode), location);
     func->base.type = NODE_FUNCTION;
     func->base.location = location;
     func->base.dataType = returnType;
@@ -67,7 +80,7 @@ FunctionNode *newFunctionNode(const char *name, Type *returnType, SourceLocation
 }
 
 ReturnNode *newReturnNode(Node *value, SourceLocation location) {
-    ReturnNode *node = malloc(sizeof(ReturnNode));
+    ReturnNode *node = newNode(sizeof(ReturnNode), location);
     node->base.type = NODE_RETURN;
     node->base.location = location;
     node->value = value;
@@ -75,7 +88,7 @@ ReturnNode *newReturnNode(Node *value, SourceLocation location) {
 }
 
 BreakNode *newBreakNode(SourceLocation location) {
-    BreakNode *node = malloc(sizeof(BreakNode));
+    BreakNode *node = newNode(sizeof(BreakNode), location);
     node->base.type = NODE_BREAK;
     node->base.location = location;
     node->level = 1;
@@ -83,7 +96,7 @@ BreakNode *newBreakNode(SourceLocation location) {
 }
 
 ContinueNode *newContinueNode(SourceLocation location) {
-    ContinueNode *node = malloc(sizeof(ContinueNode));
+    ContinueNode *node = newNode(sizeof(ContinueNode), location);
     node->base.type = NODE_CONTINUE;
     node->base.location = location;
     node->level = 1;
@@ -91,7 +104,7 @@ ContinueNode *newContinueNode(SourceLocation location) {
 }
 
 IdentifierNode *newIdentifierNode(const char *name, Type *type, SourceLocation location) {
-    IdentifierNode *node = malloc(sizeof(IdentifierNode));
+    IdentifierNode *node = newNode(sizeof(IdentifierNode), location);
     node->base.type = NODE_IDENTIFIER;
     node->base.location = location;
     node->base.dataType = type;
@@ -101,7 +114,7 @@ IdentifierNode *newIdentifierNode(const char *name, Type *type, SourceLocation l
 }
 
 AssignmentNode *newAssignmentNode(IdentifierNode *target, Node *value, SourceLocation location) {
-    AssignmentNode *node = malloc(sizeof(AssignmentNode));
+    AssignmentNode *node = newNode(sizeof(AssignmentNode), location);
     node->base.type = NODE_ASSIGN;
     node->base.location = location;
     node->target = target;
@@ -110,7 +123,7 @@ AssignmentNode *newAssignmentNode(IdentifierNode *target, Node *value, SourceLoc
 }
 
 DeclarationNode *newDeclarationNode(IdentifierNode *target, Node *value, SourceLocation location) {
-    DeclarationNode *node = malloc(sizeof(DeclarationNode));
+    DeclarationNode *node = newNode(sizeof(DeclarationNode), location);
     node->base.type = NODE_DECLARATION;
     node->base.location = location;
     node->target = target;
@@ -118,9 +131,11 @@ DeclarationNode *newDeclarationNode(IdentifierNode *target, Node *value, SourceL
     return node;
 }
 
-ProgramNode *newProgramNode() {
-    ProgramNode *node = malloc(sizeof(ProgramNode));
+ProgramNode *newProgramNode(SourceLocation location) {
+    ProgramNode *node = newNode(sizeof(ProgramNode), location);
     node->base.type = NODE_PROGRAM;
+    node->base.location = location;
+    node->base.dataType = voidType;
     node->count = 0;
     node->capacity = 8;
     node->statements = malloc(sizeof(Node *) * node->capacity);
@@ -138,7 +153,7 @@ void programAddStatement(ProgramNode *program, Node *statement) {
 }
 
 IfNode *newIfNode(Node *condition, Node *thenBranch, SourceLocation location) {
-    IfNode *node = malloc(sizeof(IfNode));
+    IfNode *node = newNode(sizeof(IfNode), location);
     node->base.type = NODE_IF;
     node->base.location = location;
     node->condition = condition;
@@ -148,7 +163,7 @@ IfNode *newIfNode(Node *condition, Node *thenBranch, SourceLocation location) {
 }
 
 CallNode *newCallNode(IdentifierNode *callee, const int argCount, Node **args, SourceLocation location) {
-    CallNode *node = malloc(sizeof(CallNode));
+    CallNode *node = newNode(sizeof(CallNode), location);
     node->base.type = NODE_CALL;
     node->base.location = location;
     node->callee = callee;
@@ -158,7 +173,7 @@ CallNode *newCallNode(IdentifierNode *callee, const int argCount, Node **args, S
 }
 
 BooleanNode *newBooleanNode(bool value, SourceLocation location) {
-    BooleanNode *node = malloc(sizeof(BooleanNode));
+    BooleanNode *node = newNode(sizeof(BooleanNode), location);
     node->base.type = NODE_BOOLEAN;
     node->base.location = location;
     node->base.dataType = boolType;
@@ -167,7 +182,7 @@ BooleanNode *newBooleanNode(bool value, SourceLocation location) {
 }
 
 StringNode *newStringNode(const char *value, SourceLocation location) {
-    StringNode *node = malloc(sizeof(StringNode));
+    StringNode *node = newNode(sizeof(StringNode), location);
     node->base.type = NODE_STRING;
     node->base.location = location;
     node->base.dataType = stringType;
@@ -176,7 +191,7 @@ StringNode *newStringNode(const char *value, SourceLocation location) {
 }
 
 NumberNode *newNumberNode(const char *value, SourceLocation location) {
-    NumberNode *node = malloc(sizeof(NumberNode));
+    NumberNode *node = newNode(sizeof(NumberNode), location);
     node->base.type = NODE_NUMBER;
     node->base.location = location;
 
@@ -189,7 +204,7 @@ NumberNode *newNumberNode(const char *value, SourceLocation location) {
         case 'l':
             node->base.dataType = longType;
             node->i64 = strtoll(value, NULL, 10);
-            if (errno == ERANGE) diagnosticError(parserSource, location, "long literal is out of range");
+            if (errno == ERANGE) diagnosticError(location, "long literal is out of range");
             break;
 
         case 'F':
@@ -212,7 +227,7 @@ NumberNode *newNumberNode(const char *value, SourceLocation location) {
                 node->base.dataType = intType;
                 int64_t integer = strtoll(value, NULL, 10);
                 if (errno == ERANGE || integer < INT32_MIN || integer > INT32_MAX)
-                    diagnosticError(parserSource, location, "int literal is out of range; use L for a long literal");
+                    diagnosticError(location, "int literal is out of range; use L for a long literal");
                 node->i32 = (int32_t)integer;
             }
             break;
@@ -222,7 +237,7 @@ NumberNode *newNumberNode(const char *value, SourceLocation location) {
 }
 
 BinaryNode *newBinaryNode(const TokenKind operator, Node *left, Node *right, SourceLocation location) {
-    BinaryNode *node = malloc(sizeof(BinaryNode));
+    BinaryNode *node = newNode(sizeof(BinaryNode), location);
     node->base.type = NODE_BINARY;
     node->base.location = location;
     node->op = operator;
@@ -232,13 +247,13 @@ BinaryNode *newBinaryNode(const TokenKind operator, Node *left, Node *right, Sou
 }
 
 ForNode *newForNode(SourceLocation location) {
-    ForNode *node = mallocSafe(sizeof(ForNode));
+    ForNode *node = newNode(sizeof(ForNode), location);
     *node = (ForNode){.base = {NODE_FOR, voidType, location}};
     return node;
 }
 
 WhileNode *newWhileNode(Node *condition, Node *body, SourceLocation location) {
-    WhileNode *node = malloc(sizeof(WhileNode));
+    WhileNode *node = newNode(sizeof(WhileNode), location);
     node->base.type = NODE_WHILE;
     node->base.location = location;
     node->condition = condition;
@@ -247,14 +262,14 @@ WhileNode *newWhileNode(Node *condition, Node *body, SourceLocation location) {
 }
 
 CastNode *newCastNode(Type *type, Node *operand, SourceLocation location) {
-    CastNode *node = mallocSafe(sizeof(CastNode));
+    CastNode *node = newNode(sizeof(CastNode), location);
     node->base = (Node){NODE_CAST, type, location};
     node->operand = operand;
     return node;
 }
 
 UnaryNode *newUnaryNode(TokenKind op, Node *operand, SourceLocation location) {
-    UnaryNode *node = mallocSafe(sizeof(UnaryNode));
+    UnaryNode *node = newNode(sizeof(UnaryNode), location);
     node->base = (Node){NODE_UNARY, unknownType, location};
     node->op = op;
     node->operand = operand;
@@ -265,10 +280,10 @@ UnaryNode *newUnaryNode(TokenKind op, Node *operand, SourceLocation location) {
 Type *parseType() {
     Token token = current();
     if (!isDataType(token.type) && token.type != TOKEN_IDENTIFIER)
-        diagnosticError(parserSource, token.location, "Expected a type, got '%s'", tokenName(token.type));
+        diagnosticError(token.location, "Expected a type, got '%s'", tokenName(token.type));
     advance();
     Type *type = token.type == TOKEN_IDENTIFIER ? findClassType(token.value) : tokenTypeToType(token.type);
-    if (type == unknownType) diagnosticError(parserSource, token.location, "Unknown type '%s'", token.value);
+    if (type == unknownType) diagnosticError(token.location, "Unknown type '%s'", token.value);
     if (matchCurrent(TOKEN_LBRACKET)) {
         expect(TOKEN_RBRACKET);
         type = toArrayType(type);
@@ -277,47 +292,79 @@ Type *parseType() {
 }
 
 ArrayNode *newArrayNode(SourceLocation location) {
-    ArrayNode *node = mallocSafe(sizeof(ArrayNode));
+    ArrayNode *node = newNode(sizeof(ArrayNode), location);
     *node = (ArrayNode){.base = {NODE_ARRAY, unknownType, location}};
     return node;
 }
 
 IndexNode *newIndexNode(Node *array, Node *index, SourceLocation location) {
-    IndexNode *node = mallocSafe(sizeof(IndexNode));
+    IndexNode *node = newNode(sizeof(IndexNode), location);
     *node = (IndexNode){.base = {NODE_INDEX, unknownType, location}, .array = array, .index = index, .op = TOKEN_EQUAL};
     return node;
 }
 
 LengthNode *newLengthNode(Node *array, SourceLocation location) {
-    LengthNode *node = mallocSafe(sizeof(LengthNode));
+    LengthNode *node = newNode(sizeof(LengthNode), location);
     *node = (LengthNode){.base = {NODE_LENGTH, intType, location}, .array = array};
     return node;
 }
 
 ClassNode *newClassNode(char *name, SourceLocation location) {
-    ClassNode *node = mallocSafe(sizeof(ClassNode));
+    ClassNode *node = newNode(sizeof(ClassNode), location);
     *node = (ClassNode){.base = {NODE_CLASS, &node->type, location}, .name = name};
     node->type = (Type){.kind = TYPE_CLASS, .classNode = node};
     return node;
 }
 
 ObjectNode *newObjectNode(Type *type, SourceLocation location) {
-    ObjectNode *node = mallocSafe(sizeof(ObjectNode));
+    ObjectNode *node = newNode(sizeof(ObjectNode), location);
     *node = (ObjectNode){.base = {NODE_OBJECT, type, location}};
     return node;
 }
 
 MemberNode *newMemberNode(Node *object, char *name, SourceLocation location) {
-    MemberNode *node = mallocSafe(sizeof(MemberNode));
+    MemberNode *node = newNode(sizeof(MemberNode), location);
     *node = (MemberNode){.base = {NODE_MEMBER, unknownType, location}, .object = object, .name = name};
     return node;
 }
 
 MethodCallNode *newMethodCallNode(MemberNode *member, int argumentCount, Node **arguments, SourceLocation location) {
-    MethodCallNode *node = mallocSafe(sizeof(MethodCallNode));
+    MethodCallNode *node = newNode(sizeof(MethodCallNode), location);
     *node = (MethodCallNode){.base = {NODE_METHOD_CALL, unknownType, location},
                              .member = member,
                              .call = newCallNode(newIdentifierNode(member->name, functionType, location), argumentCount,
                                                  arguments, location)};
     return node;
+}
+
+void freeNode(Node *node) {
+    // Child nodes are owned by the source allocation list, not their AST parents
+    switch (node->type) {
+        case NODE_IDENTIFIER: free(((IdentifierNode *)node)->name); break;
+        case NODE_STRING: free(((StringNode *)node)->value); break;
+        case NODE_PROGRAM: free(((ProgramNode *)node)->statements); break;
+        case NODE_FUNCTION: {
+            FunctionNode *function = (FunctionNode *)node;
+            free(function->name);
+            free(function->params);
+            break;
+        }
+        case NODE_CALL: free(((CallNode *)node)->arguments); break;
+        case NODE_ARRAY: free(((ArrayNode *)node)->items); break;
+        case NODE_CLASS: {
+            ClassNode *type = (ClassNode *)node;
+            free(type->fields);
+            free(type->methods);
+            break;
+        }
+        case NODE_OBJECT: {
+            ObjectNode *object = (ObjectNode *)node;
+            free(object->names);
+            free(object->values);
+            free(object->indices);
+            break;
+        }
+        default: break;
+    }
+    free(node);
 }

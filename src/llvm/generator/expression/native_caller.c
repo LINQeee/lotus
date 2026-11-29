@@ -78,7 +78,7 @@ static LLVMValueRef memoryRetain[2];
 static LLVMValueRef memoryRelease[2];
 static LLVMTypeRef memoryFunctionType;
 
-void prepareMemoryCodegen(void) {
+void prepareMemoryCodegen() {
     LLVMTypeRef pointer = LLVMPointerType(cg->i8Type, 0);
     memoryFunctionType = LLVMFunctionType(cg->voidType, &pointer, 1, false);
     for (int string = 0; string < 2; string++) {

@@ -1,16 +1,16 @@
 #include <stdlib.h>
-#include "../type_checker/diagnostics.h"
-#include "objects.h"
-
 #include <string.h>
 #include <stdio.h>
 
+#include "../type_checker/diagnostics.h"
+#include "objects.h"
 #include "parser_utils.h"
 #include "parser_expressions.h"
 #include "parser_statements.h"
 #include "../utils/cutils.h"
 #include "../lexer/lexer.h"
 #include "../llvm/types.h"
+#include "parser/parser.h"
 
 ClassNode **classes;
 size_t classCount;
@@ -39,7 +39,7 @@ Node *parseClassDeclaration() {
     expect(TOKEN_CLASS);
     Token name = expect(TOKEN_IDENTIFIER);
     ClassNode *type = getClass(findClassType(name.value));
-    if (type->defined) diagnosticError(parserSource, name.location, "Class '%s' is already declared", name.value);
+    if (type->defined) diagnosticError(name.location, "Class '%s' is already declared", name.value);
     type->defined = true;
     expect(TOKEN_LBRACE);
     while (!isCurrent(TOKEN_RBRACE) && !isCurrent(TOKEN_EOF)) {

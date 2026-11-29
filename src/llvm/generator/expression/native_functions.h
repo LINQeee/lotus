@@ -21,7 +21,7 @@ NativeType toNativeType(Type *type);
 
 void prepareNativeFunction(const LotusFunctionInfo *info);
 
-LLVMTypeRef lotusValueLLVMType(void);
+LLVMTypeRef lotusValueLLVMType();
 LLVMTypeRef convertType(Type *type);
 
 #endif

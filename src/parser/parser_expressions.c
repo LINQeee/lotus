@@ -191,8 +191,7 @@ static Node *parsePrimary() {
         return (Node *)newIdentifierNode(primaryT.value, unknownType, primaryT.location);
     }
 
-    diagnosticError(parserSource, primaryT.location, "Unexpected token %s: expected an expression",
-                    tokenName(primaryT.type));
+    diagnosticError(primaryT.location, "Unexpected token %s: expected an expression", tokenName(primaryT.type));
 }
 
 Node *parseExpression() {

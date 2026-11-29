@@ -323,3 +323,49 @@ LOTUS_NATIVE_LIBRARY {
     const args = Array.from({length: 40}, (_, i) => `    ${i}`).join(',\n')
     checkDynamicProgram('native-tables', `show(native_function_with_a_name_longer_than_the_previous_sixty_three_byte_limit_299(\n${args}\n))\n`, '39\n', directory)
 })
+
+test('source contexts retain independent files, ASTs and diagnostic locations', () => {
+    const config = JSON.parse(fs.readFileSync(path.join(root, 'lotus-scripts-config.json'), 'utf8'))
+    const buildDirectory = path.dirname(compiler)
+    const built = spawnSync(process.env.CMAKE ?? config.cmake ?? 'cmake', [
+        '--build', buildDirectory, '--target', 'source_context_test'
+    ], {encoding: 'utf8'})
+    assert.equal(built.status, 0, built.stderr || built.stdout)
+    const harness = path.join(buildDirectory, `source_context_test${process.platform === 'win32' ? '.exe' : ''}`)
+    const first = path.join(temp, 'first source.lt')
+    const second = path.join(temp, 'second source.lt')
+    const firstText = 'class Shared {\n    int value = 1\n}\nShared item = {}\nitem.value += 2\n'
+    const secondText = 'class Shared {\n    string value = "second"\n}\nShared item = {}\nitem.value += "!"\n'
+    fs.writeFileSync(first, firstText)
+    fs.writeFileSync(second, secondText)
+    const execute = mode => spawnSync(harness, [first, second, mode], {encoding: 'utf8'})
+    const success = execute('check')
+    assert.equal(success.status, 0, success.stderr)
+    assert.equal(success.stdout, 'ok\n')
+    for (const [mode, file, marker, line] of [
+        ['diagnostic-first', first, 'first file marker', 'int value = 1'],
+        ['diagnostic-second', second, 'second file marker', 'string value = "second"']
+    ]) {
+        const result = execute(mode)
+        assert.equal(result.status, 1)
+        assert.ok(result.stderr.includes(`${file}:2:5`), result.stderr)
+        assert.ok(result.stderr.includes(marker), result.stderr)
+        assert.ok(result.stderr.includes(`2 |     ${line}`), result.stderr)
+    }
+    fs.writeFileSync(first, 'int wrong = "first source type error"\n')
+    const error = execute('check-first')
+    assert.equal(error.status, 1)
+    assert.ok(error.stderr.includes(`${first}:1:`), error.stderr)
+    assert.ok(error.stderr.includes('int wrong = "first source type error"'), error.stderr)
+    assert.ok(!error.stderr.includes('string value = "second"'), error.stderr)
+    fs.writeFileSync(first, firstText)
+    fs.writeFileSync(second, 'int unfinished =\n')
+    const syntax = execute('check')
+    assert.equal(syntax.status, 1)
+    assert.ok(syntax.stderr.includes(`${second}:2:1`), syntax.stderr)
+    fs.writeFileSync(second, '&\n')
+    const lexical = execute('check')
+    assert.equal(lexical.status, 1)
+    assert.ok(lexical.stderr.includes(`${second}:1:1`), lexical.stderr)
+    assert.ok(lexical.stderr.includes('1 | &'), lexical.stderr)
+})

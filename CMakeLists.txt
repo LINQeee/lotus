@@ -26,6 +26,7 @@ add_executable(compiler
         src/parser/objects.c
         src/llvm/generator/expression/objects.c
         src/main.c
+        src/source.c
         src/llvm/generator/expression/arrays.c
         src/cli/project.c
         src/llvm/executable.c
@@ -76,7 +77,7 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS templates/main.lt
 file(READ "${CMAKE_CURRENT_SOURCE_DIR}/templates/main.lt" PROJECT_TEMPLATE_BYTES HEX)
 string(REGEX REPLACE "(..)" "0x\\1," PROJECT_TEMPLATE_BYTES "${PROJECT_TEMPLATE_BYTES}")
 configure_file(src/cli/project_template.h.in generated/project_template.h @ONLY)
-target_include_directories(compiler PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated" "${CMAKE_CURRENT_SOURCE_DIR}/lotus-core")
+target_include_directories(compiler PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src" "${CMAKE_CURRENT_BINARY_DIR}/generated" "${CMAKE_CURRENT_SOURCE_DIR}/lotus-core")
 
 if(TARGET LLVM)
     target_link_libraries(compiler PRIVATE LLVM)
@@ -100,3 +101,28 @@ set_target_properties(compiler PROPERTIES OUTPUT_NAME lotus)
 set(LOTUS_RUNTIME_DIR "${CMAKE_SOURCE_DIR}/libs" CACHE PATH "Default native library directory")
 target_compile_definitions(compiler PRIVATE LOTUS_RUNTIME_DIR="${LOTUS_RUNTIME_DIR}")
 install(TARGETS compiler RUNTIME DESTINATION bin)
+
+# Built explicitly by the CLI regression tests; no runtime or codegen is needed
+add_executable(source_context_test EXCLUDE_FROM_ALL
+        tests/frontend/source_context.c
+        src/source.c
+        src/lexer/lexer.c
+        src/parser/parser.c
+        src/parser/parser_utils.c
+        src/parser/parser_expressions.c
+        src/parser/parser_statements.c
+        src/parser/objects.c
+        src/type_checker/diagnostics.c
+        src/type_checker/type_checker.c
+        src/type_checker/type_rules.c
+        src/type_checker/type_scope.c
+        src/llvm/lotus_utils.c
+        src/utils/cutils.c
+)
+target_include_directories(source_context_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+if(TARGET LLVM)
+    target_link_libraries(source_context_test PRIVATE LLVM)
+else()
+    target_link_libraries(source_context_test PRIVATE ${LLVM_LIBS})
+    set_target_properties(source_context_test PROPERTIES LINKER_LANGUAGE CXX)
+endif()

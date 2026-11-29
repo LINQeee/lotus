@@ -6,6 +6,7 @@
 
 #include "../lexer/lexer.h"
 #include "../llvm/types.h"
+#include "source_location.h"
 
 typedef enum {
     NODE_CLASS,
@@ -243,7 +244,6 @@ bool matchCurrent(TokenKind type);
 Token peekNext();
 Token previous();
 
-extern const char *parserSource;
-ProgramNode *buildAST(const Token *tokensToParse, const char *source);
+ProgramNode *buildAST(SourceFile *file);
 
 #endif

@@ -3,11 +3,12 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdint.h>
-#include "../../../parser/parser_utils.h"
-#include "../../utils/llvm_extension.h"
 #include <stdbool.h>
 #include <llvm-c/Types.h>
 
+#include "../../../source.h"
+#include "../../../parser/parser_utils.h"
+#include "../../utils/llvm_extension.h"
 #include "native_caller.h"
 #include "../expression/expression_generator.h"
 #include "../../../utils/cutils.h"
@@ -20,6 +21,7 @@
 #include "functions.h"
 #include "arrays.h"
 #include "objects.h"
+#include "source_location.h"
 
 static LLVMValueRef generateNumber(const NumberNode *node) {
     switch (node->base.dataType->kind) {
@@ -79,9 +81,10 @@ static LLVMValueRef castNumeric(LLVMValueRef value, Type *from, Type *to) {
 }
 
 static void generateArithmeticError(SourceLocation location, const char *message) {
-    size_t capacity = strlen(location.file) + strlen(message) + 128;
+    size_t capacity = strlen(location.source->path) + strlen(message) + 128;
     char *text = mallocSafe(capacity);
-    snprintf(text, capacity, "error: %s\n --> %s:%zu:%zu\n", message, location.file, location.line, location.column);
+    snprintf(text, capacity, "error: %s\n --> %s:%zu:%zu\n", message, location.source->path, location.line,
+             location.column);
     LLVMTypeRef pointer = LLVMPointerType(cg->i8Type, 0);
 #ifdef _WIN32
     const char *writeName = "_write";

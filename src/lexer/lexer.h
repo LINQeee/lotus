@@ -1,6 +1,6 @@
 #ifndef LEXER_H
 #define LEXER_H
-#include <stddef.h>
+#include "../source_location.h"
 
 typedef enum {
     TOKEN_CLASS,
@@ -65,13 +65,6 @@ typedef enum {
 } TokenKind;
 
 typedef struct {
-    const char *file;
-    size_t line;
-    size_t column;
-    size_t length;
-} SourceLocation;
-
-typedef struct {
     TokenKind type;
     char *value;
 
@@ -80,6 +73,6 @@ typedef struct {
 
 const char *tokenName(TokenKind type);
 
-Token *tokenize(const char *code, const char *fileName);
+Token *tokenize(SourceFile *file);
 
 #endif

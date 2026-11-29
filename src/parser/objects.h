@@ -6,6 +6,7 @@
 #include "parser.h"
 #include "../lexer/lexer.h"
 #include "../llvm/types.h"
+#include "source_location.h"
 
 extern ClassNode **classes;
 extern size_t classCount;
