@@ -31,3 +31,9 @@ false
 Strings are managed automatically. A variable keeps its string until reassignment or scope exit.
 
 See [runtime I/O](/runtime) for `input` and `print`.
+
+## Bytes and Unicode
+
+Runtime strings store a byte length and byte buffer. UTF-8 source text is preserved as bytes. Concatenation joins bytes, and equality compares the exact bytes without normalization: composed `"é"` and `"é"` are different strings.
+
+Native code can supply arbitrary bytes, including invalid UTF-8 and embedded NULs. Strings do not guarantee Unicode validation. There is no language-level character indexing, code-point iteration, grapheme counting or normalization API. These require explicit operations rather than changing the meaning of existing byte comparisons.

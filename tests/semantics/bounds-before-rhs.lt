@@ -1,0 +1,10 @@
+// runtime-error: "Array index 1 out of bounds for length 1"
+
+int[] values = [1]
+
+fn rhs(): int {
+    print("must not execute")
+    return 2
+}
+
+values[1] += rhs()

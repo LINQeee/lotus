@@ -36,7 +36,7 @@ Elements must match the declared type; there are no implicit conversions. An emp
 
 Indices are `int`, from `0` through `length - 1`. Invalid indices and negative sizes stop execution with a diagnostic. `.length` is read-only.
 
-Use `values[index] = expression` to update an element. Compound assignments and `++`/`--` on indexed elements are not supported yet. Arrays cannot be compared or passed directly to `print`; print their elements instead.
+Use `values[index] = expression` to update an element. Compound assignments and numeric `++`/`--` follow the shared [assignment rules](/language/expressions#evaluation-and-assignment). Arrays cannot be compared or passed directly to `print`; print their elements instead.
 
 ## References and functions
 

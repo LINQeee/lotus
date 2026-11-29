@@ -1,0 +1,3 @@
+// runtime-error: "integer division overflow"
+
+print(-2147483648 / -1)

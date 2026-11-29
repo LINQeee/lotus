@@ -1,0 +1,7 @@
+// expect: "false\ntrue\nfalse\ntrue\n"
+
+double nan = 0.0 / 0.0
+print(nan == nan)
+print(nan != nan)
+print(nan < 0.0)
+print(1.0 / 0.0 > 0.0)

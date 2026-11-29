@@ -24,26 +24,16 @@ LLVMValueRef generateArray(const ArrayNode *node) {
 }
 
 LLVMValueRef generateIndex(const IndexNode *node) {
+    if (node->value) return generateStore((const Node *)node, node->value, node->op);
     bool owned = true;
-    bool borrow = isPureExpression(node->index) && (!node->value || isPureExpression(node->value));
+    bool borrow = isPureExpression(node->index);
     LLVMValueRef array = borrow ? generateBorrowedExpression(node->array, &owned) : generateExpression(node->array);
     LLVMValueRef index = generateExpression(node->index);
     Type *elementType = node->base.dataType;
     LLVMValueRef address = callArrayAt(array, index, elementType);
     LLVMTypeRef llvmElementType = convertType(elementType);
-    LLVMValueRef value;
-    if (node->value) {
-        value = generateExpression(node->value);
-        if (isMemoryType(elementType)) {
-            LLVMValueRef old = LLVMBuildLoad2(cg->builder, llvmElementType, address, "array.old");
-            releaseIfNeeded(elementType, old);
-        }
-        retainIfNeeded(elementType, value);
-        LLVMBuildStore(cg->builder, value, address);
-    } else {
-        value = LLVMBuildLoad2(cg->builder, llvmElementType, address, "array.item");
-        retainIfNeeded(elementType, value);
-    }
+    LLVMValueRef value = LLVMBuildLoad2(cg->builder, llvmElementType, address, "array.item");
+    retainIfNeeded(elementType, value);
     if (owned) releaseIfNeeded(node->array->dataType, array);
     return value;
 }

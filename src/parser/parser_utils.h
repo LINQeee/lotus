@@ -9,6 +9,7 @@
 bool isComparison(TokenKind type);
 
 bool isAssignmentOp(TokenKind type);
+TokenKind assignmentOperator(TokenKind type);
 
 bool isOperator(TokenKind type);
 

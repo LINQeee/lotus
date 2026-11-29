@@ -1,0 +1,49 @@
+// expect: "12\n100\n13\n102\n100\n123\n50\n12\n"
+// runtime: "memory"
+
+class Box {
+    int n = 10
+}
+Box box = {}
+Box original = box
+int[] values = [10]
+int[] originalValues = values
+int order = 0
+fn receiver(): Box {
+    order = order * 10 + 1
+    return box
+}
+fn array(): int[] {
+    order = order * 10 + 1
+    return values
+}
+fn index(): int {
+    order = order * 10 + 2
+    return 0
+}
+fn rhs(): int {
+    order = order * 10 + 3
+    box.n = 50
+    box = Box { n: 100 }
+    values[0] = 50
+    values = [100]
+    return 2
+}
+receiver().n += rhs()
+print(original.n)
+print(box.n)
+print(order)
+order = 0
+int[] captured = values
+array()[index()] += rhs()
+print(captured[0])
+print(values[0])
+print(order)
+print(originalValues[0])
+int n = 10
+fn change(): int {
+    n = 50
+    return 2
+}
+n += change()
+print(n)

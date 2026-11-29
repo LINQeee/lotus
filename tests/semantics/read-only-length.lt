@@ -1,0 +1,4 @@
+// error: "'++' and '--' require a numeric variable, field or array element"
+
+int[] values = [1]
+values.length++

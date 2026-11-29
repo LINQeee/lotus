@@ -71,7 +71,7 @@ Declare methods with `fn` and access the receiver explicitly through `this`. Met
 
 Methods belong to the class. They cannot be replaced, overloaded or extracted as function values. A field and a method cannot share a name. Calls evaluate the receiver once, then arguments from left to right.
 
-Field assignments support `=`, `+=`, `-=`, `*=`, `/=` and `%=` when the field type supports the corresponding operation. A compound assignment reads its field before evaluating the right-hand side. Field `++` and `--` are not supported.
+Field assignments support `=`, `+=`, `-=`, `*=`, `/=` and `%=` when the field type supports the corresponding operation. A compound assignment reads its field before evaluating the right-hand side. Numeric fields also support prefix and postfix `++` and `--`. Receivers are evaluated once and kept alive until the write completes; see [assignment rules](/language/expressions#evaluation-and-assignment).
 
 ## Current limits
 

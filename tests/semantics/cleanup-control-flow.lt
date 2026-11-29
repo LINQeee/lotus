@@ -1,0 +1,21 @@
+// expect: "ok!\n"
+// runtime: "memory"
+// log: ["String memory: live=0 "]
+
+fn finish(): string {
+    for i in 0..!4 {
+        string[] values = ["a" + "b"]
+        values[0] += "!"
+        if i == 0 {
+            continue
+        }
+        if i == 1 {
+            break
+        }
+    }
+    string[] result = ["o" + "k"]
+    result[0] += "!"
+    return result[0]
+}
+
+print(finish())

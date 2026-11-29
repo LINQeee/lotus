@@ -1,3 +1,4 @@
+#include "../parser/parser_utils.h"
 #include "type_checker.h"
 
 #include <stdlib.h>
@@ -218,6 +219,9 @@ static Type *checkIndex(TypeChecker *checker, IndexNode *node) {
     if (node->value && !typesEqual(checkExpression(checker, node->value), elementType))
         diagnosticError(checker->scriptContent, node->value->location, "array element requires %s",
                         typeName(elementType));
+    if (node->value && node->op != TOKEN_EQUAL &&
+        !isValidBinaryOperation(assignmentOperator(node->op), elementType, elementType))
+        diagnosticError(checker->scriptContent, node->base.location, "invalid compound assignment to array element");
     return node->base.dataType = elementType;
 }
 
@@ -353,15 +357,7 @@ static Type *checkMember(TypeChecker *checker, MemberNode *node) {
             diagnosticError(checker->scriptContent, node->value->location, "field '%s' requires %s, got %s", node->name,
                             typeName(node->base.dataType), typeName(actual));
         if (node->op != TOKEN_EQUAL) {
-            TokenKind op;
-            switch (node->op) {
-                case TOKEN_EQ_PLUS: op = TOKEN_PLUS; break;
-                case TOKEN_EQ_MINUS: op = TOKEN_MINUS; break;
-                case TOKEN_EQ_STAR: op = TOKEN_STAR; break;
-                case TOKEN_EQ_SLASH: op = TOKEN_SLASH; break;
-                case TOKEN_EQ_PERCENT: op = TOKEN_PERCENT; break;
-                default: op = TOKEN_EOF; break;
-            }
+            TokenKind op = assignmentOperator(node->op);
             if (!isValidBinaryOperation(op, actual, actual))
                 diagnosticError(checker->scriptContent, node->base.location, "invalid compound assignment to '%s'",
                                 node->name);
@@ -405,8 +401,12 @@ static Type *checkExpression(TypeChecker *checker, Node *node) {
             UnaryNode *unary = (UnaryNode *)node;
             Type *type = checkExpression(checker, unary->operand);
             if (unary->op == TOKEN_INCREMENT || unary->op == TOKEN_DECREMENT) {
-                if (unary->operand->type != NODE_IDENTIFIER || !isNumericType(type))
-                    diagnosticError(checker->scriptContent, node->location, "'++' and '--' require a numeric variable");
+                Node *target = unary->operand;
+                bool writable = target->type == NODE_IDENTIFIER || target->type == NODE_INDEX ||
+                                (target->type == NODE_MEMBER && isClassType(((MemberNode *)target)->object->dataType));
+                if (!writable || !isNumericType(type))
+                    diagnosticError(checker->scriptContent, node->location,
+                                    "'++' and '--' require a numeric variable, field or array element");
             } else if (unary->op == TOKEN_EXCLAMATION) {
                 if (type != boolType)
                     diagnosticError(checker->scriptContent, node->location, "unary '!' requires bool, got %s",

@@ -1,0 +1,4 @@
+// error: "array element requires long"
+
+long[] values = [1L]
+values[0] += 1

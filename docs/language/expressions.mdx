@@ -13,11 +13,11 @@ keywords: ["Lotus", "expressions"]
 | `**` | Matching `float` or `double` | Same floating type |
 | `<`, `<=`, `>`, `>=` | Matching numeric types | `bool` |
 | `==`, `!=` | Matching numeric, boolean or string types | `bool` |
-| `&`, `\|` | Two booleans | `bool` |
+| `&&`, `\|\|` | Two booleans | `bool` |
 | `+` | Two strings | Concatenated string |
 | Unary `-` | Numeric expression | Same numeric type |
 | Unary `!` | Boolean expression | Inverted `bool` |
-| `++`, `--` | Numeric variable | Same numeric type |
+| `++`, `--` | Numeric variable, field or array element | Same numeric type |
 
 ```rust arithmetic.lt
 print(2 + 3 * 4)
@@ -37,8 +37,8 @@ print(2.0 ** 3.0)
 
 From lowest to highest:
 
-1. `|`
-2. `&`
+1. `||`
+2. `&&`
 3. Comparisons and equality
 4. `+`, `-`
 5. `*`, `/`, `%`
@@ -60,9 +60,39 @@ print(-(2.0 ** 2.0))
 -4.000000
 ```
 
-<Warning>
-Boolean `&` and `|` evaluate both operands. They do not short-circuit.
-</Warning>
+Boolean operators evaluate left to right and short-circuit: `false && rhs` and `true || rhs` skip `rhs`. The right operand is still type-checked. Single `&` and `|` are rejected; there are no bitwise operators.
+
+```rust
+bool safe = index >= 0 && index < values.length
+```
+
+## Evaluation and assignment
+
+Operands and call arguments evaluate left to right. Assignment supports variables, class fields and array elements. `=`, `+=`, `-=`, `*=`, `/=` and `%=` use the same operand type rules as their corresponding binary operations; there are no implicit casts.
+
+For a field or array assignment, the receiver and then the index are evaluated exactly once. Array bounds are checked before the right operand. A compound assignment reads the old value before evaluating its right operand, then computes and stores the result. The receiver stays alive until the store completes, even if the right operand replaces the variable that originally held it.
+
+```rust
+values[index()] += amount()
+```
+
+Here `values` is captured, `index()` runs once, the old element is read, and then `amount()` runs. The result is written to the captured array. Replacing `values` inside either function does not redirect the write.
+
+Assignments are statements. Prefix and postfix updates can also be used as expressions.
+
+## Integer arithmetic
+
+`int` and `long` addition, subtraction, multiplication, unary negation, increment and decrement wrap modulo 2^32 and 2^64 respectively. This applies to ordinary expressions and compound assignments. For example, `2147483647 + 1` produces `-2147483648`.
+
+Integer `/` truncates toward zero. The remainder has the sign of the dividend: `-7 / 3` is `-2` and `-7 % 3` is `-1`. A zero divisor is a fatal runtime error for both operators. Dividing the minimum signed value by `-1` is also an error; taking its remainder by `-1` returns zero.
+
+Floating-point operations use the corresponding IEEE floating type. They can produce infinity and NaN; floating division by zero is not an integer-division error. NaN compares unequal to every value, including itself, and ordered comparisons with NaN are false.
+
+## Runtime errors
+
+Invalid types and non-writable assignment targets are rejected before execution. Integer division errors and array bounds errors terminate execution with a diagnostic and a nonzero exit code in both JIT and AOT.
+
+Normal scope exit, `return`, `break` and `continue` release owned values. Fatal runtime errors terminate the process without unwinding scopes; no user cleanup handlers are promised. Recoverable errors, exceptions and resource-finalization syntax are not implemented.
 
 ## Logical negation
 
@@ -83,7 +113,7 @@ true
 
 ## Increment and decrement
 
-`++` adds one; `--` subtracts one. Prefix returns the updated value; postfix returns the old value. Both update the variable immediately.
+`++` adds one; `--` subtracts one. Prefix returns the updated value; postfix returns the old value. Both update the selected variable, field or array element immediately.
 
 ```rust update.lt
 int x = 1
@@ -93,4 +123,4 @@ print(--x) // 2, x = 2
 print(x--) // 2, x = 1
 ```
 
-Only `int`, `long`, `float` and `double` variables are accepted. Literals, calls and computed expressions cannot be updated. Postfix operators must be on the same line as their operand. Write `-(-x)` for double negation: `--x` decrements `x`.
+Only writable `int`, `long`, `float` and `double` values are accepted. The receiver and index are evaluated once. Array `.length`, literals and computed values cannot be updated; a field or element reached through a function result can be updated. Postfix operators must be on the same line as their operand. Write `-(-x)` for double negation: `--x` decrements `x`.

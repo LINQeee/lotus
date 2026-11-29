@@ -1,0 +1,29 @@
+// expect: "1\n3\n3\n1\n1\n3\n3\n1\n1.500000\n3.500000\n8\n"
+// runtime: "memory"
+
+class Box {
+    int n = 1
+    double f = 1.5
+}
+Box box = {}
+int[] values = [1]
+int calls = 0
+fn receiver(): Box {
+    calls++
+    return box
+}
+fn index(): int {
+    calls++
+    return 0
+}
+print(receiver().n++)
+print(++receiver().n)
+print(receiver().n--)
+print(--receiver().n)
+print(values[index()]++)
+print(++values[index()])
+print(values[index()]--)
+print(--values[index()])
+print(box.f++)
+print(++box.f)
+print(calls)

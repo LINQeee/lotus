@@ -140,6 +140,7 @@ typedef struct {
     Node *array;
     Node *index;
     Node *value;
+    TokenKind op;
 } IndexNode;
 
 typedef struct {

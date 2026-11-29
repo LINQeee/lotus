@@ -77,7 +77,8 @@ static void printNode(const Node *node, const char *prefix, bool isLast) {
         case NODE_INDEX_ASSIGN: {
             const IndexNode *index = (const IndexNode *)node;
             printPrefix(prefix, isLast);
-            printf("%s\n", node->type == NODE_INDEX ? "Index" : "Index assignment");
+            if (node->type == NODE_INDEX) printf("Index\n");
+            else printf("Index assignment %s\n", tokenName(index->op));
             printNode(index->array, childPrefix, false);
             printNode(index->index, childPrefix, !index->value);
             if (index->value) printNode(index->value, childPrefix, true);

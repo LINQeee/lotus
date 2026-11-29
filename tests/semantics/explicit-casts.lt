@@ -1,0 +1,11 @@
+// expect: "3\n3\n"
+
+class Box {
+    long n = 1L
+}
+Box box = {}
+long[] values = [1L]
+box.n += (long)2
+values[0] += (long)2
+print(box.n)
+print(values[0])

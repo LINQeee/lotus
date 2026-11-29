@@ -1,4 +1,5 @@
 #include "objects.h"
+#include "../type_checker/diagnostics.h"
 #include <stdlib.h>
 #include <stdbool.h>
 
@@ -92,30 +93,6 @@ static Node *parseDeclaration() {
 
     return (Node *)newDeclarationNode(identifier, value, varName.location);
 }
-static Node *parseAssignment() {
-    Token varName = advance();
-
-    IdentifierNode *identifier = newIdentifierNode(varName.value, unknownType, varName.location);
-
-    Node *value;
-
-    if (matchCurrent(TOKEN_EQUAL)) value = parseExpression();
-    else {
-        TokenKind op;
-        switch (current().type) {
-            case TOKEN_EQ_PLUS: op = TOKEN_PLUS; break;
-            case TOKEN_EQ_MINUS: op = TOKEN_MINUS; break;
-            case TOKEN_EQ_STAR: op = TOKEN_STAR; break;
-            case TOKEN_EQ_SLASH: op = TOKEN_SLASH; break;
-            case TOKEN_EQ_PERCENT: op = TOKEN_PERCENT; break;
-            default: exitWithError("Unknown assignment operator: %d", current().type);
-        }
-        SourceLocation assignOpLoc = advance().location;
-        value = (Node *)newBinaryNode(op, (Node *)identifier, parseExpression(), assignOpLoc);
-    }
-    return (Node *)newAssignmentNode(identifier, value, varName.location);
-}
-
 static IdentifierNode *parseParameter() {
     Token varName = expect(TOKEN_IDENTIFIER);
     expect(TOKEN_COLON);
@@ -179,19 +156,28 @@ Node *parseStatement() {
 
         default: {
             if (isCurrent(TOKEN_IDENTIFIER) && peekNext().type == TOKEN_IDENTIFIER) return parseDeclaration();
-            if (isCurrent(TOKEN_IDENTIFIER) && isAssignmentOp(peekNext().type)) return parseAssignment();
             Node *target = parseExpression();
-            if (target->type == NODE_MEMBER && isAssignmentOp(current().type)) {
-                MemberNode *member = (MemberNode *)target;
-                member->op = advance().type;
-                member->value = parseExpression();
-                return target;
-            }
-            if (matchCurrent(TOKEN_EQUAL)) {
-                if (target->type != NODE_INDEX) exitWithError("Expected an assignable array element");
-                IndexNode *index = (IndexNode *)target;
-                index->base.type = NODE_INDEX_ASSIGN;
-                index->value = parseExpression();
+            if (isAssignmentOp(current().type)) {
+                Token op = advance();
+                if (target->type != NODE_IDENTIFIER && target->type != NODE_MEMBER && target->type != NODE_INDEX)
+                    diagnosticError(parserSource, target->location,
+                                    "Expected an assignable variable, field or array element");
+                Node *value = parseExpression();
+                if (target->type == NODE_IDENTIFIER) {
+                    if (op.type != TOKEN_EQUAL)
+                        value = (Node *)newBinaryNode(assignmentOperator(op.type), target, value, op.location);
+                    return (Node *)newAssignmentNode((IdentifierNode *)target, value, target->location);
+                }
+                if (target->type == NODE_MEMBER) {
+                    MemberNode *member = (MemberNode *)target;
+                    member->op = op.type;
+                    member->value = value;
+                } else {
+                    IndexNode *index = (IndexNode *)target;
+                    index->base.type = NODE_INDEX_ASSIGN;
+                    index->op = op.type;
+                    index->value = value;
+                }
             }
             return target;
         }

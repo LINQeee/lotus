@@ -14,7 +14,6 @@
 #include "../../llvm.h"
 #include "../../utils/llvm_extension.h"
 #include "../../../utils/cutils.h"
-#include "../../../lexer/lexer.h"
 #include "../../../parser/objects.h"
 #include "../../../parser/parser.h"
 #include "../../types.h"
@@ -262,45 +261,22 @@ LLVMValueRef generateObject(const ObjectNode *node, bool local) {
     free(values);
     return value;
 }
+LLVMValueRef generateFieldAddress(const MemberNode *node, LLVMValueRef object) {
+    LLVMTypeRef layout = findObjectCodegen(node->object->dataType)->layout;
+    return LLVMBuildStructGEP2(cg->builder, layout, object, node->index + 1, "field.address");
+}
+
 LLVMValueRef generateMember(const MemberNode *node) {
+    if (node->value) return generateStore((const Node *)node, node->value, node->op);
     LLVMValueRef object = generateExpression(node->object);
     if (isArrayType(node->object->dataType)) {
         LLVMValueRef length = callArrayLength(object);
         releaseIfNeeded(node->object->dataType, object);
         return length;
     }
-    LLVMTypeRef layout = findObjectCodegen(node->object->dataType)->layout;
-    LLVMValueRef address = LLVMBuildStructGEP2(cg->builder, layout, object, node->index + 1, "field.address");
-    LLVMTypeRef type = convertType(node->base.dataType);
-    LLVMValueRef value;
-    if (node->value) {
-        LLVMValueRef old = NULL;
-        if (node->op != TOKEN_EQUAL) {
-            old = LLVMBuildLoad2(cg->builder, type, address, "field.old");
-            retainIfNeeded(node->base.dataType, old);
-        }
-        value = generateExpression(node->value);
-        if (node->op != TOKEN_EQUAL) {
-            TokenKind op;
-            switch (node->op) {
-                case TOKEN_EQ_PLUS: op = TOKEN_PLUS; break;
-                case TOKEN_EQ_MINUS: op = TOKEN_MINUS; break;
-                case TOKEN_EQ_STAR: op = TOKEN_STAR; break;
-                case TOKEN_EQ_SLASH: op = TOKEN_SLASH; break;
-                default: op = TOKEN_PERCENT; break;
-            }
-            Node operand = {.dataType = node->base.dataType};
-            BinaryNode binary = {.base = {.dataType = node->base.dataType}, .op = op, .left = &operand};
-            value = generateBinaryValues(&binary, old, value);
-        }
-        LLVMValueRef previous = LLVMBuildLoad2(cg->builder, type, address, "field.previous");
-        releaseIfNeeded(node->base.dataType, previous);
-        retainIfNeeded(node->base.dataType, value);
-        LLVMBuildStore(cg->builder, value, address);
-    } else {
-        value = LLVMBuildLoad2(cg->builder, type, address, "field.value");
-        retainIfNeeded(node->base.dataType, value);
-    }
+    LLVMValueRef address = generateFieldAddress(node, object);
+    LLVMValueRef value = LLVMBuildLoad2(cg->builder, convertType(node->base.dataType), address, "field.value");
+    retainIfNeeded(node->base.dataType, value);
     releaseIfNeeded(node->object->dataType, object);
     return value;
 }

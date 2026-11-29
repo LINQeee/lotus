@@ -1,0 +1,3 @@
+// runtime-error: "integer division or remainder by zero"
+
+print(1 / 0)

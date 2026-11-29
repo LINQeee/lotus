@@ -201,6 +201,9 @@ static Token readSymbol() {
     if (match("--")) return makeToken(TOKEN_DECREMENT, 2);
     if (match("**")) return makeToken(TOKEN_DOUBLE_STAR, 2);
 
+    if (match("&&")) return makeToken(TOKEN_AND, 2);
+    if (match("||")) return makeToken(TOKEN_OR, 2);
+
     switch (current()) {
         case '.': return makeToken(TOKEN_DOT, 1);
         case '!': return makeToken(TOKEN_EXCLAMATION, 1);
@@ -209,9 +212,6 @@ static Token readSymbol() {
         case '*': return makeToken(TOKEN_STAR, 1);
         case '/': return makeToken(TOKEN_SLASH, 1);
         case '%': return makeToken(TOKEN_PERCENT, 1);
-
-        case '&': return makeToken(TOKEN_AND, 1);
-        case '|': return makeToken(TOKEN_OR, 1);
 
         case '(': return makeToken(TOKEN_LPAREN, 1);
         case ')': return makeToken(TOKEN_RPAREN, 1);
@@ -302,8 +302,8 @@ const char *tokenName(TokenKind type) {
         case TOKEN_LE: return "<=";
         case TOKEN_EQ: return "==";
         case TOKEN_NEQ: return "!=";
-        case TOKEN_AND: return "&";
-        case TOKEN_OR: return "|";
+        case TOKEN_AND: return "&&";
+        case TOKEN_OR: return "||";
         case TOKEN_LBRACE: return "{";
         case TOKEN_RBRACE: return "}";
         case TOKEN_WHILE: return "while";

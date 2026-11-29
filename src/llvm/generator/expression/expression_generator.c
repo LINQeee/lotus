@@ -1,5 +1,10 @@
 #include <llvm-c/Core.h>
 #include <string.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <stdint.h>
+#include "../../../parser/parser_utils.h"
+#include "../../utils/llvm_extension.h"
 #include <stdbool.h>
 #include <llvm-c/Types.h>
 
@@ -73,6 +78,64 @@ static LLVMValueRef castNumeric(LLVMValueRef value, Type *from, Type *to) {
     exitWithError("Invalid numeric cast %s -> %s", typeName(from), typeName(to));
 }
 
+static void generateArithmeticError(SourceLocation location, const char *message) {
+    size_t capacity = strlen(location.file) + strlen(message) + 128;
+    char *text = mallocSafe(capacity);
+    snprintf(text, capacity, "error: %s\n --> %s:%zu:%zu\n", message, location.file, location.line, location.column);
+    LLVMTypeRef pointer = LLVMPointerType(cg->i8Type, 0);
+#ifdef _WIN32
+    const char *writeName = "_write";
+    LLVMTypeRef sizeType = cg->i32Type;
+    LLVMTypeRef resultType = cg->i32Type;
+#else
+    const char *writeName = "write";
+    LLVMTypeRef sizeType = cg->i64Type;
+    LLVMTypeRef resultType = cg->i64Type;
+#endif
+    LLVMTypeRef args[] = {cg->i32Type, pointer, sizeType};
+    LLVMTypeRef writeType = LLVMFunctionType(resultType, args, 3, false);
+    LLVMValueRef writeFn = LLVMGetNamedFunction(cg->module, writeName);
+    if (!writeFn) writeFn = LLVMAddFunction(cg->module, writeName, writeType);
+    LLVMValueRef values[] = {LLVMConstInt(cg->i32Type, 2, false),
+                             LLVMBuildGlobalStringPtr(cg->builder, text, "arithmetic.error"),
+                             LLVMConstInt(sizeType, strlen(text), false)};
+    LLVMBuildCall2(cg->builder, writeType, writeFn, values, 3, "");
+    free(text);
+    LLVMTypeRef exitType = LLVMFunctionType(cg->voidType, &cg->i32Type, 1, false);
+    LLVMValueRef exitFn = LLVMGetNamedFunction(cg->module, "exit");
+    if (!exitFn) exitFn = LLVMAddFunction(cg->module, "exit", exitType);
+    LLVMValueRef status = LLVMConstInt(cg->i32Type, 1, false);
+    LLVMBuildCall2(cg->builder, exitType, exitFn, &status, 1, "");
+    LLVMBuildUnreachable(cg->builder);
+}
+
+static LLVMValueRef generateIntegerDivision(const BinaryNode *node, LLVMValueRef left, LLVMValueRef right) {
+    LLVMTypeRef type = convertType(node->base.dataType);
+    LLVMBasicBlockRef zero = LLVMAppendBlock("division.zero");
+    LLVMBasicBlockRef nonzero = LLVMAppendBlock("division.nonzero");
+    LLVMBuildCondBr(cg->builder, LLVMBuildIsNull(cg->builder, right, "zero.divisor"), zero, nonzero);
+    LLVMMoveBuilderToEnd(zero);
+    generateArithmeticError(node->base.location, "integer division or remainder by zero");
+    LLVMMoveBuilderToEnd(nonzero);
+    uint64_t min = node->base.dataType == intType ? (UINT64_C(1) << 31) : (UINT64_C(1) << 63);
+    LLVMValueRef isMin = LLVMBuildICmp(cg->builder, LLVMIntEQ, left, LLVMConstInt(type, min, false), "is.min");
+    LLVMValueRef isMinusOne = LLVMBuildICmp(cg->builder, LLVMIntEQ, right, LLVMConstAllOnes(type), "is.minus.one");
+    LLVMValueRef overflow = LLVMBuildAnd(cg->builder, isMin, isMinusOne, "division.overflow");
+    if (node->op == TOKEN_PERCENT) {
+        // MIN % -1 is zero; replacing the divisor avoids LLVM's undefined signed remainder
+        LLVMValueRef divisor =
+            LLVMBuildSelect(cg->builder, overflow, LLVMConstInt(type, 1, false), right, "remainder.divisor");
+        return LLVMBuildSRem(cg->builder, left, divisor, "rem_tmp");
+    }
+    LLVMBasicBlockRef failed = LLVMAppendBlock("division.overflow");
+    LLVMBasicBlockRef ready = LLVMAppendBlock("division.ready");
+    LLVMBuildCondBr(cg->builder, overflow, failed, ready);
+    LLVMMoveBuilderToEnd(failed);
+    generateArithmeticError(node->base.location, "integer division overflow");
+    LLVMMoveBuilderToEnd(ready);
+    return LLVMBuildSDiv(cg->builder, left, right, "div_tmp");
+}
+
 static LLVMValueRef buildArithmetic(const BinaryNode *bNode, LLVMValueRef left, LLVMValueRef right) {
     if (bNode->op == TOKEN_DOUBLE_STAR) {
         unsigned int intrinsicId = LLVMLookupIntrinsicID("llvm.pow", 8);
@@ -91,8 +154,8 @@ static LLVMValueRef buildArithmetic(const BinaryNode *bNode, LLVMValueRef left, 
                 case TOKEN_PLUS: return LLVMBuildAdd(cg->builder, left, right, "add_tmp");
                 case TOKEN_MINUS: return LLVMBuildSub(cg->builder, left, right, "sub_tmp");
                 case TOKEN_STAR: return LLVMBuildMul(cg->builder, left, right, "mul_tmp");
-                case TOKEN_SLASH: return LLVMBuildSDiv(cg->builder, left, right, "div_tmp");
-                case TOKEN_PERCENT: return LLVMBuildSRem(cg->builder, left, right, "rem_tmp");
+                case TOKEN_SLASH:
+                case TOKEN_PERCENT: return generateIntegerDivision(bNode, left, right);
                 default: break;
             }
             break;
@@ -134,7 +197,7 @@ static LLVMValueRef buildComparison(const BinaryNode *bNode, LLVMValueRef left, 
             case TOKEN_LE: predicate = LLVMRealOLE; break;
             case TOKEN_GE: predicate = LLVMRealOGE; break;
             case TOKEN_EQ: predicate = LLVMRealOEQ; break;
-            case TOKEN_NEQ: predicate = LLVMRealONE; break;
+            case TOKEN_NEQ: predicate = LLVMRealUNE; break;
 
             default: return NULL;
         }
@@ -190,6 +253,23 @@ LLVMValueRef generateBinaryValues(const BinaryNode *node, LLVMValueRef left, LLV
 
 static LLVMValueRef generateBinary(const BinaryNode *node) {
     LLVMValueRef left = generateExpression(node->left);
+    if (node->op == TOKEN_AND || node->op == TOKEN_OR) {
+        LLVMBasicBlockRef leftBlock = LLVMGetInsertBlock(cg->builder);
+        LLVMBasicBlockRef rightBlock = LLVMAppendBlock("logic.right");
+        LLVMBasicBlockRef done = LLVMAppendBlock("logic.done");
+        if (node->op == TOKEN_AND) LLVMBuildCondBr(cg->builder, left, rightBlock, done);
+        else LLVMBuildCondBr(cg->builder, left, done, rightBlock);
+        LLVMMoveBuilderToEnd(rightBlock);
+        LLVMValueRef right = generateExpression(node->right);
+        rightBlock = LLVMGetInsertBlock(cg->builder);
+        LLVMBuildBr(cg->builder, done);
+        LLVMMoveBuilderToEnd(done);
+        LLVMValueRef result = LLVMBuildPhi(cg->builder, cg->boolType, "logic.result");
+        LLVMValueRef values[] = {left, right};
+        LLVMBasicBlockRef blocks[] = {leftBlock, rightBlock};
+        LLVMAddIncoming(result, values, blocks, 2);
+        return result;
+    }
     LLVMValueRef right = generateExpression(node->right);
     return generateBinaryValues(node, left, right);
 }
@@ -238,22 +318,85 @@ LLVMValueRef generateBorrowedExpression(const Node *node, bool *owned) {
     return generateExpression(node);
 }
 
+typedef struct {
+    LLVMValueRef address;
+    LLVMValueRef owner;
+    Type *ownerType;
+} WriteTarget;
+
+static WriteTarget generateWriteTarget(const Node *node) {
+    WriteTarget target = {0};
+    if (node->type == NODE_IDENTIFIER) {
+        target.address = getVar(((const IdentifierNode *)node)->name)->storage;
+    } else if (node->type == NODE_MEMBER) {
+        const MemberNode *member = (const MemberNode *)node;
+        target.ownerType = member->object->dataType;
+        target.owner = generateExpression(member->object);
+        target.address = generateFieldAddress(member, target.owner);
+    } else {
+        const IndexNode *index = (const IndexNode *)node;
+        target.ownerType = index->array->dataType;
+        target.owner = generateExpression(index->array);
+        LLVMValueRef offset = generateExpression(index->index);
+        target.address = callArrayAt(target.owner, offset, node->dataType);
+    }
+    return target;
+}
+
+LLVMValueRef generateStore(const Node *node, const Node *right, TokenKind op) {
+    WriteTarget target = generateWriteTarget(node);
+    Type *type = node->dataType;
+    LLVMTypeRef llvmType = convertType(type);
+    LLVMValueRef old = NULL;
+    if (op != TOKEN_EQUAL) {
+        old = LLVMBuildLoad2(cg->builder, llvmType, target.address, "update.old");
+        retainIfNeeded(type, old);
+    }
+    LLVMValueRef value;
+    // Keep both operands alive before releasing the destination, so unique strings can grow in place
+    if (type == stringType && op == TOKEN_EQUAL && right->type == NODE_BINARY &&
+        ((const BinaryNode *)right)->op == TOKEN_PLUS) {
+        const BinaryNode *binary = (const BinaryNode *)right;
+        LLVMValueRef left = generateExpression(binary->left);
+        LLVMValueRef rhs = generateExpression(binary->right);
+        LLVMValueRef previous = LLVMBuildLoad2(cg->builder, llvmType, target.address, "store.previous");
+        releaseIfNeeded(type, previous);
+        value = callStringConcat(left, rhs);
+    } else {
+        value = generateExpression(right);
+        LLVMValueRef previous = LLVMBuildLoad2(cg->builder, llvmType, target.address, "store.previous");
+        releaseIfNeeded(type, previous);
+        if (op != TOKEN_EQUAL) {
+            Node operand = {.dataType = type};
+            BinaryNode binary = {
+                .base = {.dataType = type, .location = node->location}, .op = assignmentOperator(op), .left = &operand};
+            value = generateBinaryValues(&binary, old, value);
+        }
+    }
+    retainIfNeeded(type, value);
+    LLVMBuildStore(cg->builder, value, target.address);
+    if (target.owner) releaseIfNeeded(target.ownerType, target.owner);
+    return value;
+}
+
 static LLVMValueRef generateUpdate(const UnaryNode *node) {
-    LLVMVariable *var = getVar(((IdentifierNode *)node->operand)->name);
-    LLVMTypeRef type = convertType(var->type);
-    LLVMValueRef value = LLVMBuildLoad2(cg->builder, type, var->storage, "update_old");
+    WriteTarget target = generateWriteTarget(node->operand);
+    Type *type = node->operand->dataType;
+    LLVMTypeRef llvmType = convertType(type);
+    LLVMValueRef value = LLVMBuildLoad2(cg->builder, llvmType, target.address, "update.old");
     bool increment = node->op == TOKEN_INCREMENT;
     LLVMValueRef updated;
-    if (var->type == floatType || var->type == doubleType) {
-        LLVMValueRef one = LLVMConstReal(type, 1);
+    if (type == floatType || type == doubleType) {
+        LLVMValueRef one = LLVMConstReal(llvmType, 1);
         updated =
             increment ? LLVMBuildFAdd(cg->builder, value, one, "inc") : LLVMBuildFSub(cg->builder, value, one, "dec");
     } else {
-        LLVMValueRef one = LLVMConstInt(type, 1, 0);
+        LLVMValueRef one = LLVMConstInt(llvmType, 1, 0);
         updated =
             increment ? LLVMBuildAdd(cg->builder, value, one, "inc") : LLVMBuildSub(cg->builder, value, one, "dec");
     }
-    LLVMBuildStore(cg->builder, updated, var->storage);
+    LLVMBuildStore(cg->builder, updated, target.address);
+    if (target.owner) releaseIfNeeded(target.ownerType, target.owner);
     return node->postfix ? value : updated;
 }
 

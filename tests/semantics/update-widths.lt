@@ -1,0 +1,15 @@
+// expect: "-2147483648\n-9223372036854775808\n1.500000\n3.500000\n2.500000\n"
+// runtime: "memory"
+
+class Box {
+    int n = 2147483647
+}
+Box box = {}
+long[] integers = [9223372036854775807L]
+float[] floats = [1.5f]
+print(++box.n)
+print(++integers[0])
+print(floats[0]++)
+print(++floats[0])
+floats[0] -= 1.0f
+print(floats[0])

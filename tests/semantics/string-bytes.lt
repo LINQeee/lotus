@@ -1,0 +1,10 @@
+// expect: "\u041f\u0440\u0438\u0432\u0435\u0442\n\u041f\u0440\u0438\u0432\u0435\u0442 \ud83c\udf38\nfalse\n"
+// runtime: "memory"
+// log: ["String memory: live=0 "]
+
+string text = "Привет"
+string alias = text
+text += " 🌸"
+print(alias)
+print(text)
+print("é" == "é")

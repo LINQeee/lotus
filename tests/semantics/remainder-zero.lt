@@ -1,0 +1,4 @@
+// runtime-error: "integer division or remainder by zero"
+
+int[] values = [1]
+values[0] %= 0

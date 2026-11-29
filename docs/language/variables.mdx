@@ -41,3 +41,11 @@ print(value)
 The initializer sees the outer name; the new binding starts after initialization. Inner bindings may have different types. Assignment without a new declaration updates the nearest visible binding.
 
 Redeclaring a name in the same scope is an error. Parameters share the function body's scope. Loop counters are local to their loop and can be assigned.
+
+## Shared references and values
+
+Assigning an object or array shares the same instance; it does not make a shallow or deep copy. Mutating a field or element is visible through every alias. Reassigning one variable leaves the other aliases pointing to the previous instance.
+
+Strings are immutable values: assigning a string can share its storage, but concatenating or reassigning one alias never changes another alias's value. The runtime may reuse a uniquely owned string buffer without changing this behavior.
+
+There is no explicit copy operation, immutable binding or frozen object syntax. `=` never implicitly deep-copies an object graph. Scalar assignments copy their values.

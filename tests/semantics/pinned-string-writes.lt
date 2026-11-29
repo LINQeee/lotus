@@ -1,0 +1,28 @@
+// expect: "new\nnew\nab\nabab\nabab!\n"
+// runtime: "memory"
+// log: ["String memory: live=0 "]
+
+string[] values = ["a" + "b"]
+fn replace(): string {
+    values = ["new"]
+    return "!"
+}
+values[0] += replace()
+print(values[0])
+class Box {
+    string text = "a" + "b"
+}
+Box box = {}
+fn replaceBox(): string {
+    box = Box { text: "new" }
+    return "!"
+}
+box.text += replaceBox()
+print(box.text)
+string[] strings = ["a" + "b"]
+string alias = strings[0]
+strings[0] += strings[0]
+print(alias)
+print(strings[0])
+strings[0] = strings[0] + "!"
+print(strings[0])

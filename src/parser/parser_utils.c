@@ -4,6 +4,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <errno.h>
+#include <stdint.h>
 
 #include "../lexer/lexer.h"
 #include "../utils/cutils.h"
@@ -13,6 +15,17 @@
 bool isComparison(TokenKind type) {
     return type == TOKEN_GT || type == TOKEN_LT || type == TOKEN_GE || type == TOKEN_LE || type == TOKEN_EQ ||
            type == TOKEN_NEQ;
+}
+
+TokenKind assignmentOperator(TokenKind type) {
+    switch (type) {
+        case TOKEN_EQ_PLUS: return TOKEN_PLUS;
+        case TOKEN_EQ_MINUS: return TOKEN_MINUS;
+        case TOKEN_EQ_STAR: return TOKEN_STAR;
+        case TOKEN_EQ_SLASH: return TOKEN_SLASH;
+        case TOKEN_EQ_PERCENT: return TOKEN_PERCENT;
+        default: return TOKEN_EOF;
+    }
 }
 
 bool isAssignmentOp(TokenKind type) {
@@ -170,11 +183,13 @@ NumberNode *newNumberNode(const char *value, SourceLocation location) {
     size_t length = strlen(value);
     char suffix = value[length - 1];
 
+    errno = 0;
     switch (suffix) {
         case 'L':
         case 'l':
             node->base.dataType = longType;
             node->i64 = strtoll(value, NULL, 10);
+            if (errno == ERANGE) diagnosticError(parserSource, location, "long literal is out of range");
             break;
 
         case 'F':
@@ -195,7 +210,10 @@ NumberNode *newNumberNode(const char *value, SourceLocation location) {
                 node->f64 = strtod(value, NULL);
             } else {
                 node->base.dataType = intType;
-                node->i32 = strtol(value, NULL, 10);
+                int64_t integer = strtoll(value, NULL, 10);
+                if (errno == ERANGE || integer < INT32_MIN || integer > INT32_MAX)
+                    diagnosticError(parserSource, location, "int literal is out of range; use L for a long literal");
+                node->i32 = (int32_t)integer;
             }
             break;
     }
@@ -266,7 +284,7 @@ ArrayNode *newArrayNode(SourceLocation location) {
 
 IndexNode *newIndexNode(Node *array, Node *index, SourceLocation location) {
     IndexNode *node = mallocSafe(sizeof(IndexNode));
-    *node = (IndexNode){.base = {NODE_INDEX, unknownType, location}, .array = array, .index = index};
+    *node = (IndexNode){.base = {NODE_INDEX, unknownType, location}, .array = array, .index = index, .op = TOKEN_EQUAL};
     return node;
 }
 

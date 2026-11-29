@@ -1,0 +1,15 @@
+// expect: "false\ntrue\ntrue\ntrue\ntrue\ntrue\nfalse\n3\n"
+
+int calls = 0
+fn hit(): bool {
+    calls++
+    return true
+}
+print(false && hit())
+print(true || hit())
+print(true && hit())
+print(false || hit())
+print(false || (true && hit()))
+print(true || (false && hit()))
+print(false && (1 / 0 == 0))
+print(calls)

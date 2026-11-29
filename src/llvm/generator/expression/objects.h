@@ -11,5 +11,6 @@ void retainObject(Type *type, LLVMValueRef value);
 void releaseObject(Type *type, LLVMValueRef value);
 bool canStackAllocateObject(const DeclarationNode *node, const Node *body);
 LLVMValueRef generateObject(const ObjectNode *node, bool local);
+LLVMValueRef generateFieldAddress(const MemberNode *node, LLVMValueRef object);
 LLVMValueRef generateMember(const MemberNode *node);
 #endif

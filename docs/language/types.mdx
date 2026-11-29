@@ -17,6 +17,8 @@ Use `T[]` for a fixed-length [array](/language/arrays) of a scalar type, such as
 
 Declare named [object types](/language/objects) with `class`; object variables use the same `Type name = value` declaration syntax.
 
+Integer literals must fit their declared literal type; out-of-range literals are compile-time errors. Use `L` for a 64-bit literal. Arithmetic overflow follows the [integer rules](/language/expressions#integer-arithmetic).
+
 Numeric suffixes accept either case: `L/l`, `F/f`, `D/d`.
 
 ## Source syntax

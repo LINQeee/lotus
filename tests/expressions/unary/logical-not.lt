@@ -6,8 +6,8 @@ print(!true, !false)
 print(!enabled)
 print(!!enabled)
 print(!(2 == 3))
-print(!false & false)
-print(!true | true)
+print(!false && false)
+print(!true || true)
 
 fn invert(value: bool): bool {
     return !value

@@ -1,4 +1,4 @@
-// expect: "false\ntrue\n2\n"
+// expect: "false\ntrue\n0\n"
 
 int calls = 0
 
@@ -7,6 +7,6 @@ fn side(): bool {
     return true
 }
 
-print(false & side())
-print(true | side())
+print(false && side())
+print(true || side())
 print(calls)
