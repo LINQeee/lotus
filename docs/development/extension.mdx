@@ -27,7 +27,18 @@ Alternatively, open `tools/lotus-extension` in VS Code and press F5 with **Run L
 
 ## Test
 
-`npm test` checks declaration analysis, semantic tokens, diagnostic positions and the TextMate grammar. `test/host.js` checks these features in an Extension Host, including unsaved-file diagnostics; use a disposable workspace and test profile.
+`npm test` checks language analysis, module resolution, completion edits, diagnostic positions and the TextMate grammar.
+
+To run the editor integration tests, create a disposable workspace folder. In its `.vscode/settings.json`, set `lotus.compilerPath` to an absolute path to a current compiler and `lotus.librariesPath` to its runtime directory. From the extension repository, run:
+
+```sh
+code --new-window --disable-extensions --disable-workspace-trust \
+    --user-data-dir=/path/to/test-profile --extensions-dir=/path/to/test-extensions \
+    --extensionDevelopmentPath="$PWD" --extensionTestsPath="$PWD/test/host.js" \
+    /path/to/disposable-workspace
+```
+
+The tests create Lotus files in that workspace and exercise the real editor providers, including cross-file definitions, auto imports, quick fixes and diagnostics for unsaved dependencies.
 
 Keep language examples and user documentation in the compiler repository.
 

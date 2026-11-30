@@ -31,31 +31,39 @@ For a compiler checkout, workspace settings can contain:
 
 On Windows, include `.exe` in the compiler filename. Do not add shell quotes to paths with spaces. In a multi-root workspace, relative paths resolve against the folder containing the document.
 
-## Commands and errors
+## Imports and navigation
+
+Inside an import path, use completion to browse folders and `.lt` files relative to the file you are editing. Start with `./` or `../`. Inside the braces, completion lists the functions and classes that the selected file exports.
+
+```rust
+import { Point as Vertex, origin } from "./lib/math.lt"
+
+Vertex point = origin()
+print(point.shift(2).x)
+```
+
+- Start typing an exported name in your code and select the suggestion labeled with its module path. VS Code adds the import or extends an existing one. If the compiler already underlined a missing function or class, open **Quick Fix** and choose its import.
+- Type `point.` to see the fields and methods of `Vertex`. In the example, `shift` returns a `Point`, so completion after `point.shift(2).` includes `x`. Signature help shows method and function parameters as you type a call.
+- Use **Go to Definition** on a name, alias or member to open its declaration. Use it inside an import path to open the file. Hover shows a declaration's signature and its source module.
+- Use **Go to Symbol in Workspace** to find exported classes and functions by name. The current file's Outline also lists private declarations and class members.
+
+Automatic import suggestions search the current workspace folder and modules already reachable from the file. Explicit imports can also reach files outside the workspace. The editor uses [Lotus module visibility and alias rules](/language/modules).
+
+## Commands and diagnostics
 
 Use the command palette:
 
-- **Lotus: Check Current File** checks the current editor text without saving.
-- **Lotus: Run Current File** saves and runs it in a VS Code task.
-- **Lotus: Build Current File** saves and builds an executable in a VS Code task.
+- **Lotus: Check Current File** checks the active file and its imports, including unsaved edits in open dependencies.
+- **Lotus: Run Current File** saves the active file and its edited dependencies, then runs the project.
+- **Lotus: Build Current File** saves the same files and builds the entry file's executable.
 - **Lotus: Show Compiler Output** opens the check log with the compiler command and working directory.
 
 Compiler execution requires a trusted workspace. Syntax and navigation remain available without trust.
 
-Checks include unsaved changes. For a new unsaved file, select Lotus as its language mode.
-
-Errors with source positions appear in Problems and as underlines. Other errors appear in the Lotus language status and **Lotus** output channel. Each check reports the first compiler error.
+While you edit a library, open files that import it are checked again. Errors appear in **Problems** at the original file and position, even for an imported file you have never opened. Each check reports the first compiler error. Compiler failures without a source position appear in the Lotus language status and **Lotus** output channel. For a new untitled file, select Lotus as its language mode.
 
 If valid code reports `Unknown symbol: .`, check for an older compiler in `lotus.compilerPath`. Update it or point the setting to your current build.
 
 ## Highlighting
 
-Classes, fields, parameters, variables and calls use distinct highlighting. Colors follow your VS Code theme.
-
-## Completion and navigation
-
-Completion, hover, go to definition and the outline use the current document. Completion supports typed variables, parameters, fields, methods, `this`, nested named receivers and array `.length`. Built-ins, keywords and snippets for classes, functions, conditions and loops are also available.
-
-The declaration analyzer cannot infer receivers from arbitrary expressions or method return chains. Cross-file symbols, rename and formatting are unsupported. Incomplete code may yield incomplete suggestions.
-
-The `.lt` file icon depends on your file icon theme.
+Classes and their import aliases use class highlighting. Functions, methods, fields and parameters have their own semantic tokens. Colors follow your theme. Enable **Editor: Semantic Highlighting** if your theme leaves these names the same color. The `.lt` icon follows your file icon theme.
