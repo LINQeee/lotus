@@ -1,5 +1,7 @@
 #include "type_rules.h"
 
+#include <stddef.h>
+
 #include "../lexer/lexer.h"
 #include "../llvm/types.h"
 
@@ -18,73 +20,23 @@ bool isValidCast(Type *target, Type *source) {
     }
 }
 
-Type *commonNumericType(Type *left, Type *right) {
-    return typesEqual(left, right) && isNumericType(left) ? left : anyType;
-}
-
-bool areComparable(Type *left, Type *right) {
-    if (typesEqual(left, right) && isNumericType(left)) return true;
-
-    if (left == boolType && right == boolType) return true;
-
-    if (left == stringType && right == stringType) return true;
-
-    return false;
-}
-
-bool isValidBinaryOperation(TokenKind operator, Type *left, Type *right) {
-    if (!typesEqual(left, right)) return false;
-
-    switch (operator) {
-        case TOKEN_PLUS:
-            if (isNumericType(left) || left == stringType) return true;
-            return false;
-
-        case TOKEN_MINUS:
-        case TOKEN_STAR:
-        case TOKEN_SLASH:
-        case TOKEN_GT:
-        case TOKEN_LT:
-        case TOKEN_GE:
-        case TOKEN_LE: return isNumericType(left);
-
-        case TOKEN_DOUBLE_STAR: return left == floatType || left == doubleType;
-
-        case TOKEN_PERCENT: return isIntegerType(left);
-
-        case TOKEN_EQ:
-        case TOKEN_NEQ: return areComparable(left, right);
-
-        case TOKEN_AND:
-        case TOKEN_OR: return left == boolType;
-
-        default: return false;
-    }
-}
-
 Type *binaryResultType(TokenKind operator, Type *left, Type *right) {
+    if (!typesEqual(left, right)) return NULL;
     switch (operator) {
-        case TOKEN_PLUS:
-            if (left == stringType && right == stringType) return stringType;
-
-            return commonNumericType(left, right);
-
+        case TOKEN_PLUS: return isNumericType(left) || left == stringType ? left : NULL;
         case TOKEN_MINUS:
         case TOKEN_STAR:
-        case TOKEN_SLASH:
-        case TOKEN_PERCENT: return commonNumericType(left, right);
-
-        case TOKEN_DOUBLE_STAR: return left;
-
+        case TOKEN_SLASH: return isNumericType(left) ? left : NULL;
+        case TOKEN_DOUBLE_STAR: return left == floatType || left == doubleType ? left : NULL;
+        case TOKEN_PERCENT: return isIntegerType(left) ? left : NULL;
         case TOKEN_GT:
         case TOKEN_LT:
         case TOKEN_GE:
-        case TOKEN_LE:
+        case TOKEN_LE: return isNumericType(left) ? boolType : NULL;
         case TOKEN_EQ:
-        case TOKEN_NEQ:
+        case TOKEN_NEQ: return isNumericType(left) || left == boolType || left == stringType ? boolType : NULL;
         case TOKEN_AND:
-        case TOKEN_OR: return boolType;
-
-        default: return anyType;
+        case TOKEN_OR: return left == boolType ? boolType : NULL;
+        default: return NULL;
     }
 }

@@ -7,14 +7,8 @@
 #include "parser.h"
 #include "source_location.h"
 
-bool isComparison(TokenKind type);
-
 bool isAssignmentOp(TokenKind type);
 TokenKind assignmentOperator(TokenKind type);
-
-bool isOperator(TokenKind type);
-
-bool isDataType(TokenKind type);
 
 Type *tokenTypeToType(TokenKind type);
 

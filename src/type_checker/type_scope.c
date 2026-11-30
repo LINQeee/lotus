@@ -1,4 +1,6 @@
 #include "type_scope.h"
+#include "diagnostics.h"
+#include "../source_location.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -20,18 +22,14 @@ TypeScope *typeScopeCreate(TypeScope *parent) {
 void typeScopeDestroy(TypeScope *scope) {
     if (!scope) return;
 
-    for (size_t i = 0; i < scope->count; i++) free(scope->variables[i].name);
-
     free(scope->variables);
     free(scope);
 }
 
-void typeScopeDeclare(TypeScope *scope, const char *name, Type *type) {
-    for (size_t i = 0; i < scope->count; i++) {
-        if (strcmp(scope->variables[i].name, name) == 0) {
-            exitWithError("Internal type scope error: variable '%s' already exists", name);
-        }
-    }
+void typeScopeDeclare(TypeScope *scope, const char *name, Type *type, SourceLocation location) {
+    for (size_t i = 0; i < scope->count; i++)
+        if (!strcmp(scope->variables[i].name, name))
+            diagnosticError(location, "variable '%s' is already declared", name);
 
     if (scope->count >= scope->capacity) {
         scope->capacity *= 2;
@@ -39,7 +37,7 @@ void typeScopeDeclare(TypeScope *scope, const char *name, Type *type) {
         scope->variables = reallocSafe(scope->variables, sizeof(Variable) * scope->capacity);
     }
 
-    scope->variables[scope->count++] = (Variable){.name = strdup(name), .type = type};
+    scope->variables[scope->count++] = (Variable){.name = name, .type = type};
 }
 
 Variable *typeScopeFind(TypeScope *scope, const char *name) {

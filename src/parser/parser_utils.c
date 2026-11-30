@@ -1,5 +1,4 @@
 #include <stdbool.h>
-#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <errno.h>
@@ -25,11 +24,6 @@ static void *newNode(size_t size, SourceLocation location) {
     return node;
 }
 
-bool isComparison(TokenKind type) {
-    return type == TOKEN_GT || type == TOKEN_LT || type == TOKEN_GE || type == TOKEN_LE || type == TOKEN_EQ ||
-           type == TOKEN_NEQ;
-}
-
 TokenKind assignmentOperator(TokenKind type) {
     switch (type) {
         case TOKEN_EQ_PLUS: return TOKEN_PLUS;
@@ -42,8 +36,7 @@ TokenKind assignmentOperator(TokenKind type) {
 }
 
 bool isAssignmentOp(TokenKind type) {
-    return type == TOKEN_EQUAL || type == TOKEN_EQ_PLUS || type == TOKEN_EQ_MINUS || type == TOKEN_EQ_PERCENT ||
-           type == TOKEN_EQ_STAR || type == TOKEN_EQ_SLASH;
+    return type == TOKEN_EQUAL || assignmentOperator(type) != TOKEN_EOF;
 }
 
 Type *tokenTypeToType(TokenKind type) {
@@ -54,19 +47,8 @@ Type *tokenTypeToType(TokenKind type) {
         case TOKEN_TYPE_LONG: return longType;
         case TOKEN_TYPE_DOUBLE: return doubleType;
         case TOKEN_TYPE_STRING: return stringType;
-        default: printf("Unknown LOTUS DATATYPE %d\n", type); exit(EXIT_FAILURE);
+        default: return unknownType;
     }
-}
-
-bool isDataType(TokenKind type) {
-    return type == TOKEN_TYPE_INT || type == TOKEN_TYPE_STRING || type == TOKEN_TYPE_BOOL || type == TOKEN_TYPE_FLOAT ||
-           type == TOKEN_TYPE_DOUBLE || type == TOKEN_TYPE_LONG;
-}
-
-bool isOperator(const TokenKind type) {
-    return type == TOKEN_PLUS || type == TOKEN_MINUS || type == TOKEN_PERCENT || type == TOKEN_STAR ||
-           type == TOKEN_SLASH || type == TOKEN_DOUBLE_STAR || isComparison(type) || type == TOKEN_AND ||
-           type == TOKEN_OR;
 }
 
 FunctionNode *newFunctionNode(const char *name, Type *returnType, SourceLocation location) {
@@ -205,6 +187,7 @@ NumberNode *newNumberNode(const char *value, SourceLocation location) {
         case 'L':
         case 'l':
             node->base.dataType = longType;
+            if (strchr(value, '.')) diagnosticError(location, "long literal must be an integer");
             node->i64 = strtoll(value, NULL, 10);
             if (errno == ERANGE) diagnosticError(location, "long literal is out of range");
             break;
@@ -281,14 +264,15 @@ UnaryNode *newUnaryNode(TokenKind op, Node *operand, SourceLocation location) {
 
 Type *parseType() {
     Token token = current();
-    if (!isDataType(token.type) && token.type != TOKEN_IDENTIFIER)
-        diagnosticError(token.location, "Expected a type, got '%s'", tokenName(token.type));
+    Type *type = tokenTypeToType(token.type);
+    if (token.type == TOKEN_IDENTIFIER) {
+        type = findClassType(token.value, token.location.source);
+        if (type == unknownType) diagnosticError(token.location, "Unknown type '%s'", token.value);
+    } else if (type == unknownType) diagnosticError(token.location, "Expected a type, got '%s'", tokenName(token.type));
     advance();
-    Type *type = token.type == TOKEN_IDENTIFIER ? findClassType(token.value, token.location.source)
-                                                : tokenTypeToType(token.type);
-    if (type == unknownType) diagnosticError(token.location, "Unknown type '%s'", token.value);
     if (matchCurrent(TOKEN_LBRACKET)) {
         expect(TOKEN_RBRACKET);
+        if (isClassType(type)) diagnosticError(token.location, "array elements must have a scalar type");
         type = toArrayType(type);
     }
     return type;

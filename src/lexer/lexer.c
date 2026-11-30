@@ -68,20 +68,20 @@ static bool match(const char *text) {
     const size_t length = strlen(text);
     return strncmp(source + position, text, length) == 0;
 }
-static void skipWhitespaces() {
-    while (isspace((unsigned char)currentChar())) advanceChar();
-
-    if (match("//")) {
-        while (currentChar() != '\0' && currentChar() != '\n') advanceChar();
-        skipWhitespaces();
-    }
-    if (match("/*")) {
-        while (currentChar() != '\0' && !match("*/")) advanceChar();
-        if (currentChar() == '\0')
-            diagnosticError((SourceLocation){currentSource, line, column, 0}, "Unterminated block comment");
-        advanceChar();
-        advanceChar();
-        skipWhitespaces();
+static void skipWhitespaceAndComments() {
+    for (;;) {
+        while (isspace((unsigned char)currentChar())) advanceChar();
+        if (match("//")) {
+            while (currentChar() && currentChar() != '\n') advanceChar();
+        } else if (match("/*")) {
+            advanceChar();
+            advanceChar();
+            while (currentChar() && !match("*/")) advanceChar();
+            if (!currentChar())
+                diagnosticError((SourceLocation){currentSource, line, column, 0}, "Unterminated block comment");
+            advanceChar();
+            advanceChar();
+        } else return;
     }
 }
 
@@ -241,7 +241,7 @@ static Token readSymbol() {
 }
 
 static Token nextToken() {
-    skipWhitespaces();
+    skipWhitespaceAndComments();
 
     size_t start = position;
     SourceLocation location = {currentSource, line, column, 0};

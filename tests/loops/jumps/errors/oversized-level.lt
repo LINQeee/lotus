@@ -1,0 +1,5 @@
+// error: "loop level is out of range"
+
+while true {
+    continue @4294967297
+}

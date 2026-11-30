@@ -1,0 +1,3 @@
+// error: "expected a scalar type after 'new'"
+
+int[] numbers = new bogus[2]

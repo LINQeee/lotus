@@ -1,0 +1,9 @@
+// error: "array elements must have a scalar type"
+
+class Item {
+    int id
+}
+
+fn size(items: Item[]): int {
+    return items.length
+}

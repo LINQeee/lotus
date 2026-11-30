@@ -45,7 +45,7 @@ typedef enum {
     NUMERIC_FLOAT
 } NumericKind;
 typedef struct Variable {
-    char *name;
+    const char *name;
     Type *type;
 } Variable;
 

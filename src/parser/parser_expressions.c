@@ -56,6 +56,28 @@ static Node *parseExpressionPrec(const int minPrecedence) {
     return left;
 }
 
+static Node **parseArguments(Node *receiver, int *count) {
+    int capacity = 0;
+    Node **args = NULL;
+    *count = 0;
+    if (receiver || !isCurrent(TOKEN_RPAREN)) {
+        capacity = 8;
+        args = mallocSafe(capacity * sizeof(Node *));
+    }
+    if (receiver) args[(*count)++] = receiver;
+    if (!isCurrent(TOKEN_RPAREN)) {
+        do {
+            if (*count == capacity) {
+                capacity *= 2;
+                args = reallocSafe(args, capacity * sizeof(Node *));
+            }
+            args[(*count)++] = parseExpressionPrec(0);
+        } while (matchCurrent(TOKEN_COMMA));
+    }
+    expect(TOKEN_RPAREN);
+    return args;
+}
+
 static Node *parsePostfix(Node *operand) {
     while (current().location.line == previous().location.line) {
         if (matchCurrent(TOKEN_LBRACKET)) {
@@ -67,20 +89,9 @@ static Node *parsePostfix(Node *operand) {
             MemberNode *field = newMemberNode(operand, member.value, member.location);
             operand = (Node *)field;
             if (matchCurrent(TOKEN_LPAREN)) {
-                Node **args = mallocSafe(sizeof(Node *));
-                int count = 1;
-                int capacity = 1;
-                args[0] = field->object;
-                if (!isCurrent(TOKEN_RPAREN)) do {
-                        if (count == capacity) {
-                            capacity *= 2;
-                            args = reallocSafe(args, capacity * sizeof(Node *));
-                        }
-                        args[count++] = parseExpressionPrec(0);
-                    } while (matchCurrent(TOKEN_COMMA));
-                expect(TOKEN_RPAREN);
-                MethodCallNode *call = newMethodCallNode(field, count, args, member.location);
-                operand = (Node *)call;
+                int count;
+                Node **args = parseArguments(field->object, &count);
+                operand = (Node *)newMethodCallNode(field, count, args, member.location);
             }
         } else break;
     }
@@ -131,7 +142,10 @@ static Node *parsePrimary() {
     if (matchCurrent(TOKEN_THIS)) return (Node *)newIdentifierNode("this", unknownType, primaryT.location);
     if (matchCurrent(TOKEN_NEW)) {
         ArrayNode *node = newArrayNode(primaryT.location);
-        Type *elementType = tokenTypeToType(advance().type);
+        Token element = current();
+        Type *elementType = tokenTypeToType(element.type);
+        if (elementType == unknownType) diagnosticError(element.location, "expected a scalar type after 'new'");
+        advance();
         node->base.dataType = toArrayType(elementType);
         expect(TOKEN_LBRACKET);
         node->size = parseExpressionPrec(0);
@@ -152,19 +166,8 @@ static Node *parsePrimary() {
         IdentifierNode *idN = newIdentifierNode(id.value, functionType, id.location);
         advance(); // skip (
 
-        Node **args = NULL;
-        int argsCount = 0;
-        int capacity = 0;
-        if (!isCurrent(TOKEN_RPAREN)) {
-            do {
-                if (argsCount == capacity) {
-                    capacity = capacity ? capacity * 2 : 8;
-                    args = reallocSafe(args, capacity * sizeof(Node *));
-                }
-                args[argsCount++] = parseExpressionPrec(0);
-            } while (matchCurrent(TOKEN_COMMA));
-        }
-        expect(TOKEN_RPAREN);
+        int argsCount;
+        Node **args = parseArguments(NULL, &argsCount);
         return (Node *)newCallNode(idN, argsCount, args, id.location);
     }
 
@@ -175,8 +178,9 @@ static Node *parsePrimary() {
 
     if (isCurrent(TOKEN_LPAREN)) {
         advance(); // skip (
-        if (isDataType(current().type)) {
-            Type *type = tokenTypeToType(advance().type);
+        Type *type = tokenTypeToType(current().type);
+        if (type != unknownType) {
+            advance();
             expect(TOKEN_RPAREN);
             return (Node *)newCastNode(type, parseUnary(), primaryT.location);
         }

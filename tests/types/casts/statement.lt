@@ -1,0 +1,8 @@
+// expect: "called\n"
+
+fn number(): int {
+    print("called")
+    return 42
+}
+
+(long)number()

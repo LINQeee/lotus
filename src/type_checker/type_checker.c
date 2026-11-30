@@ -51,15 +51,6 @@ static void leaveScope(TypeChecker *checker) {
     checker->scope = parent;
 }
 
-static void declareVariable(const TypeChecker *checker, const char *name, Type *type, SourceLocation location) {
-    for (size_t i = 0; i < checker->scope->count; i++) {
-        if (strcmp(checker->scope->variables[i].name, name) == 0)
-            diagnosticError(location, "variable '%s' is already declared", name);
-    }
-
-    typeScopeDeclare(checker->scope, name, type);
-}
-
 static Variable *findVariable(TypeChecker *checker, const char *name, SourceLocation location) {
     Variable *variable = typeScopeFind(checker->scope, name);
 
@@ -223,7 +214,7 @@ static Type *checkIndex(TypeChecker *checker, IndexNode *node) {
     if (node->value && !typesEqual(checkExpression(checker, node->value), elementType))
         diagnosticError(node->value->location, "array element requires %s", typeName(elementType));
     if (node->value && node->op != TOKEN_EQUAL &&
-        !isValidBinaryOperation(assignmentOperator(node->op), elementType, elementType))
+        !binaryResultType(assignmentOperator(node->op), elementType, elementType))
         diagnosticError(node->base.location, "invalid compound assignment to array element");
     return node->base.dataType = elementType;
 }
@@ -235,54 +226,39 @@ static Type *checkLength(TypeChecker *checker, LengthNode *node) {
 
 static Type *checkBinary(TypeChecker *checker, BinaryNode *node) {
     Type *left = checkExpression(checker, node->left);
-
     Type *right = checkExpression(checker, node->right);
-
-    if (!isValidBinaryOperation(node->op, left, right)) {
+    Type *result = binaryResultType(node->op, left, right);
+    if (!result)
         diagnosticError(node->base.location, "operator '%s' cannot be applied to %s and %s", tokenName(node->op),
                         typeName(left), typeName(right));
-    }
-
-    Type *result = binaryResultType(node->op, left, right);
-    node->base.dataType = result;
-
-    return result;
+    return node->base.dataType = result;
 }
 
-static Type *checkArguments(TypeChecker *checker, CallNode *node, const TypeFunction *function) {
+static Type *checkArguments(TypeChecker *checker, CallNode *node, const TypeFunction *function, int firstArgument) {
     node->function = function->declaration;
     if (!function->variadic && node->argumentCount != (int)function->parameterCount)
         diagnosticError(node->base.location, "function '%s' expects %zu argument%s, got %d", function->name,
                         function->parameterCount, function->parameterCount == 1 ? "" : "s", node->argumentCount);
 
-    size_t fixedCount = function->parameterCount;
-
-    if (function->variadic && (size_t)node->argumentCount < fixedCount)
+    if (function->variadic && (size_t)node->argumentCount < function->parameterCount)
         diagnosticError(node->base.location, "function '%s' expects at least %zu argument%s, got %d", function->name,
-                        fixedCount, fixedCount == 1 ? "" : "s", node->argumentCount);
+                        function->parameterCount, function->parameterCount == 1 ? "" : "s", node->argumentCount);
 
-    for (int i = 0; i < node->argumentCount; i++) {
-        Type *expectedType = i < (int)function->parameterCount ? function->parameterTypes[i] : anyType;
-        Type *actual = checkExpected(checker, node->arguments[i], expectedType);
-        if (expectedType == anyType && (isArrayType(actual) || isClassType(actual)))
-            diagnosticError(node->arguments[i]->location,
+    for (int i = firstArgument; i < node->argumentCount; i++) {
+        Type *expected = anyType;
+        if ((size_t)i < function->parameterCount) expected = function->parameterTypes[i];
+        else if (function->parameterCount) expected = function->parameterTypes[function->parameterCount - 1];
+
+        Node *argument = node->arguments[i];
+        Type *actual = checkExpected(checker, argument, expected);
+        if (actual == voidType) diagnosticError(argument->location, "void expression cannot be used as an argument");
+        if (expected == anyType && (isArrayType(actual) || isClassType(actual)))
+            diagnosticError(argument->location,
                             isClassType(actual) ? "objects cannot be passed as any" : "arrays cannot be passed as any");
 
-        size_t parameterIndex = (size_t)i;
-
-        if (function->variadic && parameterIndex >= function->parameterCount) {
-            if (function->parameterCount == 0) continue;
-
-            parameterIndex = function->parameterCount - 1;
-        }
-
-        if (parameterIndex >= function->parameterCount) continue;
-
-        Type *expected = function->parameterTypes[parameterIndex];
-
         if (!isAssignable(expected, actual))
-            diagnosticError(node->arguments[i]->location, "argument %d of '%s': expected %s, got %s", i + 1,
-                            function->name, typeName(expected), typeName(actual));
+            diagnosticError(argument->location, "argument %d of '%s': expected %s, got %s", i + 1, function->name,
+                            typeName(expected), typeName(actual));
     }
 
     node->base.dataType = function->returnType;
@@ -303,7 +279,7 @@ static Type *checkCall(TypeChecker *checker, CallNode *node) {
 
     if (!function) diagnosticError(node->callee->base.location, "function '%s' is not declared", node->callee->name);
 
-    return checkArguments(checker, node, function);
+    return checkArguments(checker, node, function, 0);
 }
 
 static Type *checkObject(TypeChecker *checker, ObjectNode *node) {
@@ -355,7 +331,7 @@ static Type *checkMember(TypeChecker *checker, MemberNode *node) {
                             typeName(node->base.dataType), typeName(actual));
         if (node->op != TOKEN_EQUAL) {
             TokenKind op = assignmentOperator(node->op);
-            if (!isValidBinaryOperation(op, actual, actual))
+            if (!binaryResultType(op, actual, actual))
                 diagnosticError(node->base.location, "invalid compound assignment to '%s'", node->name);
         }
     }
@@ -373,7 +349,7 @@ static Type *checkMethodCall(TypeChecker *checker, MethodCallNode *node) {
     node->call->callee->name = mallocSafe(strlen(method->name) + 1);
     strcpy(node->call->callee->name, method->name);
     TypeFunction signature = functionSignature(method);
-    node->base.dataType = checkArguments(checker, node->call, &signature);
+    node->base.dataType = checkArguments(checker, node->call, &signature, 1);
     free(signature.parameterTypes);
     return node->base.dataType;
 }
@@ -439,7 +415,7 @@ static void checkDeclaration(TypeChecker *checker, DeclarationNode *node) {
     node->base.dataType = declaredType;
     node->target->base.dataType = declaredType;
 
-    declareVariable(checker, node->target->name, declaredType, node->target->base.location);
+    typeScopeDeclare(checker->scope, node->target->name, declaredType, node->target->base.location);
 }
 
 static void checkAssignment(TypeChecker *checker, AssignmentNode *node) {
@@ -502,7 +478,8 @@ static void checkFor(TypeChecker *checker, ForNode *node) {
         if (!isArrayType(type)) diagnosticError(node->start->location, "for requires an array or range");
         enterScope(checker);
         node->variable->base.dataType = fromArrayType(type);
-        declareVariable(checker, node->variable->name, node->variable->base.dataType, node->variable->base.location);
+        typeScopeDeclare(checker->scope, node->variable->name, node->variable->base.dataType,
+                         node->variable->base.location);
         checker->loopDepth++;
         checkStatement(checker, node->body);
         checker->loopDepth--;
@@ -522,7 +499,7 @@ static void checkFor(TypeChecker *checker, ForNode *node) {
     }
     enterScope(checker);
     node->variable->base.dataType = type;
-    declareVariable(checker, node->variable->name, type, node->variable->base.location);
+    typeScopeDeclare(checker->scope, node->variable->name, type, node->variable->base.location);
     checker->loopDepth++;
     checkStatement(checker, node->body);
     checker->loopDepth--;
@@ -536,26 +513,11 @@ static void checkWhile(TypeChecker *checker, const WhileNode *node) {
     checker->loopDepth--;
 }
 
-static void checkBreak(const TypeChecker *checker, const BreakNode *node) {
-    if (checker->loopDepth == 0) diagnosticError(node->base.location, "'break' cannot be used outside a loop");
-
-    if (node->level <= 0) diagnosticError(node->base.location, "break level must be greater than zero");
-
-    if ((size_t)node->level > checker->loopDepth)
-        diagnosticError(node->base.location, "break @%d exceeds loop depth %zu", node->level, checker->loopDepth);
-}
-
-static void checkContinue(TypeChecker *checker, const ContinueNode *node) {
-    if (checker->loopDepth == 0) diagnosticError(node->base.location, "'continue' cannot be used outside a loop");
-
-    if (node->level <= 0) diagnosticError(node->base.location, "continue level must be greater than zero");
-
-    if ((size_t)node->level > checker->loopDepth)
-        diagnosticError(node->base.location, "continue @%d exceeds loop depth %zu", node->level, checker->loopDepth);
-}
-
-static void checkBlock(TypeChecker *checker, ProgramNode *program) {
-    checkProgramBody(checker, program);
+static void checkLoopJump(const TypeChecker *checker, int level, SourceLocation location, const char *name) {
+    if (!checker->loopDepth) diagnosticError(location, "'%s' cannot be used outside a loop", name);
+    if (level <= 0) diagnosticError(location, "%s level must be greater than zero", name);
+    if ((size_t)level > checker->loopDepth)
+        diagnosticError(location, "%s @%d exceeds loop depth %zu", name, level, checker->loopDepth);
 }
 
 typedef struct ReturnLoop {
@@ -635,7 +597,7 @@ static void checkFunction(TypeChecker *checker, FunctionNode *node) {
 
     for (int i = 0; i < node->paramCount; i++) {
         IdentifierNode *parameter = node->params[i];
-        declareVariable(checker, parameter->name, parameter->base.dataType, parameter->base.location);
+        typeScopeDeclare(checker->scope, parameter->name, parameter->base.dataType, parameter->base.location);
     }
 
     checkStatement(checker, node->body);
@@ -655,7 +617,7 @@ static void checkStatement(TypeChecker *checker, Node *node) {
             if (checker->scope->parent || checker->currentReturnType != unknownType)
                 diagnosticError(node->location, "classes can only be declared at top level");
             break;
-        case NODE_PROGRAM: checkBlock(checker, (ProgramNode *)node); break;
+        case NODE_PROGRAM: checkProgramBody(checker, (ProgramNode *)node); break;
 
         case NODE_DECLARATION: checkDeclaration(checker, (DeclarationNode *)node); break;
 
@@ -669,9 +631,9 @@ static void checkStatement(TypeChecker *checker, Node *node) {
 
         case NODE_WHILE: checkWhile(checker, (WhileNode *)node); break;
 
-        case NODE_BREAK: checkBreak(checker, (BreakNode *)node); break;
+        case NODE_BREAK: checkLoopJump(checker, ((BreakNode *)node)->level, node->location, "break"); break;
 
-        case NODE_CONTINUE: checkContinue(checker, (ContinueNode *)node); break;
+        case NODE_CONTINUE: checkLoopJump(checker, ((ContinueNode *)node)->level, node->location, "continue"); break;
 
         case NODE_FUNCTION: checkFunction(checker, (FunctionNode *)node); break;
 
@@ -684,6 +646,7 @@ static void checkStatement(TypeChecker *checker, Node *node) {
         case NODE_INDEX_ASSIGN:
         case NODE_CALL:
         case NODE_UNARY:
+        case NODE_CAST:
         case NODE_BINARY:
         case NODE_IDENTIFIER:
         case NODE_NUMBER:

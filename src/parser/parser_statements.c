@@ -1,3 +1,5 @@
+#include <errno.h>
+#include <limits.h>
 #include <stdlib.h>
 #include <stdbool.h>
 
@@ -31,24 +33,18 @@ static Node *parseReturn() {
         return (Node *)newReturnNode(NULL, returnLoc);
     return (Node *)newReturnNode(parseExpression(), returnLoc);
 }
-static Node *parseBreak() {
-    SourceLocation breakLoc = expect(TOKEN_BREAK).location;
-    BreakNode *node = newBreakNode(breakLoc);
-    if (isCurrent(TOKEN_AT) && peekNext().type == TOKEN_NUMBER) {
-        advance(); // skip '@'
-        node->level = strtol(advance().value, NULL, 10);
-    }
-    return (Node *)node;
+static int parseLoopLevel() {
+    if (!matchCurrent(TOKEN_AT)) return 1;
+    Token token = expect(TOKEN_NUMBER);
+    char *end;
+    errno = 0;
+    long level = strtol(token.value, &end, 10);
+    if (*end == 'l' || *end == 'L') end++;
+    if (*end) diagnosticError(token.location, "loop level must be an integer");
+    if (errno == ERANGE || level > INT_MAX) diagnosticError(token.location, "loop level is out of range");
+    return (int)level;
 }
-static Node *parseContinue() {
-    SourceLocation continueLoc = expect(TOKEN_CONTINUE).location;
-    ContinueNode *node = newContinueNode(continueLoc);
-    if (isCurrent(TOKEN_AT) && peekNext().type == TOKEN_NUMBER) {
-        advance(); // skip '@'
-        node->level = strtol(advance().value, NULL, 10);
-    }
-    return (Node *)node;
-}
+
 static Node *parseFor() {
     ForNode *node = newForNode(expect(TOKEN_FOR).location);
     bool parenthesized = matchCurrent(TOKEN_LPAREN);
@@ -73,11 +69,13 @@ static Node *parseFor() {
 
 static Node *parseWhile() {
     SourceLocation whileLoc = expect(TOKEN_WHILE).location;
-    return (Node *)newWhileNode(parseExpression(), parseBlock(), whileLoc);
+    Node *condition = parseExpression();
+    return (Node *)newWhileNode(condition, parseBlock(), whileLoc);
 }
 static Node *parseIf() {
     SourceLocation ifLoc = expect(TOKEN_IF).location;
-    IfNode *node = newIfNode(parseExpression(), parseBlock(), ifLoc);
+    Node *condition = parseExpression();
+    IfNode *node = newIfNode(condition, parseBlock(), ifLoc);
     if (matchCurrent(TOKEN_ELSE)) node->elseBranch = parseBlock();
 
     return (Node *)node;
@@ -145,9 +143,16 @@ Node *parseStatement() {
 
         case TOKEN_RETURN: return parseReturn();
 
-        case TOKEN_BREAK: return parseBreak();
-
-        case TOKEN_CONTINUE: return parseContinue();
+        case TOKEN_BREAK: {
+            BreakNode *node = newBreakNode(advance().location);
+            node->level = parseLoopLevel();
+            return (Node *)node;
+        }
+        case TOKEN_CONTINUE: {
+            ContinueNode *node = newContinueNode(advance().location);
+            node->level = parseLoopLevel();
+            return (Node *)node;
+        }
 
         case TOKEN_IF: return parseIf();
 

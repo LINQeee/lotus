@@ -4,6 +4,7 @@
 #include <stddef.h>
 
 #include "../llvm/types.h"
+#include "../source_location.h"
 
 typedef struct TypeScope {
     Variable *variables;
@@ -16,7 +17,7 @@ typedef struct TypeScope {
 TypeScope *typeScopeCreate(TypeScope *parent);
 void typeScopeDestroy(TypeScope *scope);
 
-void typeScopeDeclare(TypeScope *scope, const char *name, Type *type);
+void typeScopeDeclare(TypeScope *scope, const char *name, Type *type, SourceLocation location);
 
 Variable *typeScopeFind(TypeScope *scope, const char *name);
 

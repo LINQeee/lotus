@@ -1,0 +1,5 @@
+// error: "loop level must be an integer"
+
+while true {
+    break @1.5
+}

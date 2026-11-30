@@ -1,0 +1,7 @@
+// error: "void expression cannot be used as an argument"
+
+fn noop() {
+    return
+}
+
+print(42, noop())
