@@ -26,6 +26,6 @@ npm-debug.log*
 .idea/
 *.md
 !README.md
-test.lt
+/example/
 
 benchmarks
