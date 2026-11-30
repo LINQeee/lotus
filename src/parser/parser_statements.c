@@ -138,6 +138,7 @@ static Node *parseFunction() {
 
 Node *parseStatement() {
     switch (current().type) {
+        case TOKEN_EXPORT: diagnosticError(current().location, "Exports are only allowed at top level");
         case TOKEN_IMPORT: diagnosticError(current().location, "Imports are only allowed at top level");
         case TOKEN_CLASS: return parseClassDeclaration();
         case TOKEN_FUNCTION: return parseFunction();

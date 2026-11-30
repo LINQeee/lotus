@@ -43,6 +43,7 @@
               "language/expressions",
               "language/control-flow",
               "language/functions",
+              "language/modules",
               "language/strings",
               "language/arrays",
               "language/objects"

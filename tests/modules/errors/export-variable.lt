@@ -1,0 +1,3 @@
+// error: "Only functions and classes can be exported"
+
+export int value = 1

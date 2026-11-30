@@ -1,0 +1,7 @@
+// error: "class 'Value' is already declared"
+
+fn Value() {
+}
+
+class Value {
+}

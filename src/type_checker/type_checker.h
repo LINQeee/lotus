@@ -6,6 +6,7 @@
 
 #include "../llvm/types.h"
 #include "../parser/parser.h"
+#include "../source.h"
 
 typedef struct TypeChecker TypeChecker;
 
@@ -18,6 +19,7 @@ typedef struct {
     size_t parameterCount;
 
     bool variadic;
+    FunctionNode *declaration;
 } TypeFunction;
 
 TypeChecker *typeCheckerCreate();
@@ -28,5 +30,6 @@ void typeCheckerAddNativeFunction(const char *name, Type *returnType, Type *cons
                                   size_t parameterCount, bool variadic);
 
 void typeCheckerCheckProgram(TypeChecker *checker, const ProgramNode *program);
+void typeCheckerCheckCompilation(const CompilationContext *context);
 
 #endif

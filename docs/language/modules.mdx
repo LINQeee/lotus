@@ -1,0 +1,57 @@
+---
+title: "Modules and exports"
+description: "Import functions and classes from another Lotus file."
+---
+
+Use `export` to make a top-level function or class available to other files. Other declarations stay private to their file.
+
+```rust math.lt
+export fn twice(value: int): int {
+    return value * 2
+}
+
+export class Value {
+    int number = 42
+}
+```
+
+Import the names you need, optionally with an alias:
+
+```rust main.lt
+import { twice as doubleValue, Value } from "./math.lt"
+
+Value value = {}
+int answer = doubleValue(value.number)
+```
+
+Check the complete project from its entry file:
+
+```sh
+lotus check main.lt
+```
+
+<Note>
+Multi-file projects currently support `check`. `run` and `build` report `Module execution is not implemented yet` after checking the graph. Loading and checking never execute top-level code. A single file can use `export` with all three commands.
+</Note>
+
+## Names and visibility
+
+- Imports and exports are allowed only at file scope. Imported names are visible throughout that file, including before the import statement.
+- Only functions and classes can be exported. Module-level variables remain private.
+- An alias introduces only the alias, not the original name. Duplicate imported names and conflicts with local declarations are errors.
+- Imports are not re-exported. Another file must import a declaration from the file that exports it.
+- Each file has its own names. Private helpers with the same name in separate modules do not conflict.
+- An imported class retains its identity. Two aliases of the same class are interchangeable; classes declared in different files remain different types even when their names and fields match.
+- A class's fields and methods use the existing class access rules; exporting a class adds no separate member visibility syntax.
+
+Function signatures are registered before bodies are checked. Calls can precede definitions, including mutually recursive functions in one file. Function bodies can refer to module-level variables declared later in the file. Top-level initializers still follow source order: a direct initializer cannot read a later variable. Initialize globals before calling functions that use them.
+
+Every loaded module is checked, including unused private functions. An error in a dependency reports that dependency's file and source position.
+
+## Paths and cycles
+
+Paths start with `./` or `../` and include `.lt`. They resolve relative to the importing file, not the terminal's working directory. A library outside the project can be imported by relative path from several projects.
+
+Each canonical file is loaded once per compilation. Symbolic links identify their target; a target's imports resolve relative to its own directory. The same dependency reached through several paths keeps one class identity.
+
+Circular imports are rejected. The error shows the complete cycle with the location of each import. Package names, implicit extensions and directory entry files are not supported.

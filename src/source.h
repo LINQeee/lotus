@@ -3,6 +3,7 @@
 
 #include <stddef.h>
 #include <llvm-c/Types.h>
+#include <stdbool.h>
 
 #include "source_location.h"
 #include "parser/parser.h"
@@ -14,6 +15,12 @@ typedef enum {
     MODULE_LOADING,
     MODULE_LOADED
 } ModuleState;
+
+typedef struct {
+    const char *name;
+    Node *declaration;
+    bool exported;
+} ModuleSymbol;
 
 struct SourceFile {
     char *path;
@@ -27,6 +34,10 @@ struct SourceFile {
     size_t nodeCount;
     size_t nodeCapacity;
     ModuleState moduleState;
+    ImportNode **imports;
+    size_t importCount;
+    ModuleSymbol *symbols;
+    size_t symbolCount;
 };
 
 typedef struct {

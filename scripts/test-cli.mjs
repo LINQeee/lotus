@@ -409,9 +409,9 @@ const loadModules = (entry, count) => {
 test('module loader resolves relative paths, aliases and shared dependencies once', () => {
     const directory = writeModules('diamond', {
         'main.lt': 'import { value as leftValue, extra, } from "./left.lt"\nimport { value as rightValue } from "./right.lt"\nimport { value } from "./sub/../shared.lt"\n',
-        'left.lt': 'import { value } from "./shared.lt"\n',
-        'right.lt': 'import { value } from "./shared.lt"\n',
-        'shared.lt': 'fn value(): int {\n    return 42\n}\n',
+        'left.lt': 'import { value as shared } from "./shared.lt"\nexport fn value(): int {\n    return shared()\n}\nexport fn extra() {\n}\n',
+        'right.lt': 'import { value as shared } from "./shared.lt"\nexport fn value(): int {\n    return shared()\n}\n',
+        'shared.lt': 'export fn value(): int {\n    return 42\n}\n',
         'sub/empty.lt': ''
     })
     const output = loadModules(path.join(directory, 'main.lt'), 4)
@@ -425,7 +425,7 @@ test('two module graphs can load the same library outside their project director
     const directory = writeModules('shared-library', {
         'one/main.lt': 'import { value } from "../shared library/общая.lt"\n',
         'two/main.lt': 'import { value } from "../shared library/общая.lt"\n',
-        'shared library/общая.lt': 'fn value(): int {\n    return 42\n}\n'
+        'shared library/общая.lt': 'export fn value(): int {\n    return 42\n}\n'
     })
     loadModules(path.join(directory, 'one/main.lt'), 2)
     loadModules(path.join(directory, 'two/main.lt'), 2)
@@ -433,9 +433,9 @@ test('two module graphs can load the same library outside their project director
 
 test('module identity and relative paths follow symbolic link targets', {skip: process.platform === 'win32'}, () => {
     const directory = writeModules('module-symlinks', {
-        'main.lt': 'import { value } from "./alias.lt"\nimport { value } from "./library/value.lt"\n',
-        'library/value.lt': 'import { other } from "./other.lt"\n',
-        'library/other.lt': 'fn other(): int {\n    return 42\n}\n'
+        'main.lt': 'import { value } from "./alias.lt"\nimport { value as original } from "./library/value.lt"\n',
+        'library/value.lt': 'import { other } from "./other.lt"\nexport fn value(): int {\n    return other()\n}\n',
+        'library/other.lt': 'export fn other(): int {\n    return 42\n}\n'
     })
     fs.symlinkSync(path.join(directory, 'library/value.lt'), path.join(directory, 'alias.lt'))
     loadModules(path.join(directory, 'main.lt'), 3)
@@ -490,24 +490,228 @@ test('dependency read and syntax errors identify the right file and import', () 
     assert.ok(result.stderr.includes('1 | &'), result.stderr)
 })
 
-test('module graph loading does not imply implemented import bindings or execution', () => {
+test('module checking resolves bindings without executing dependencies', () => {
     const directory = writeModules('module-bindings', {
         'main.lt': 'import { value } from "./value.lt"\nprint("entry must not run")\n',
-        'value.lt': 'fn value(): int {\n    return 42\n}\nprint("dependency must not run")\n'
+        'value.lt': 'export fn value(): int {\n    return 42\n}\nprint("dependency must not run")\n'
     })
     loadModules(path.join(directory, 'main.lt'), 2)
-    for (const command of ['check', 'run', 'build']) {
+    const checked = run(['check', path.join(directory, 'main.lt')])
+    assert.equal(checked.status, 0, checked.stderr)
+    assert.equal(checked.stdout, '')
+    for (const command of ['run', 'build']) {
         const result = run([command, path.join(directory, 'main.lt')])
         assert.equal(result.status, 1)
         assert.equal(result.stdout, '')
-        assert.match(result.stderr, /Import name resolution is not implemented yet/)
+        assert.match(result.stderr, /Module execution is not implemented yet/)
     }
 })
 
 test('module dependency graphs grow beyond fixed table sizes', () => {
     const files = {}
     for (let i = 0; i < 300; i++)
-        files[`part${i}.lt`] = i === 299 ? '' : `import { value } from "./part${i + 1}.lt"\n`
+        files[`part${i}.lt`] = (i === 299 ? '' : `import { value as following } from "./part${i + 1}.lt"\n`) + 'export fn value(): int {\n    return 1\n}\n'
     const directory = writeModules('module-chain', files)
     loadModules(path.join(directory, 'part0.lt'), 300)
+})
+
+const checkModules = (name, files) => {
+    const directory = writeModules(name, files)
+    return run(['check', path.join(directory, 'main.lt')])
+}
+
+test('imported functions and classes resolve aliases, signatures, defaults and methods', () => {
+    const result = checkModules('exported-api', {
+        'main.lt': `Box box = { value: make().value }
+int answer = box.read()
+Wrapper wrapped = { box: box }
+
+class Wrapper {
+    Box box
+}
+
+fn unwrap(value: Box): Box {
+    return value
+}
+
+import { Value as Box, create as make } from "./api.lt"
+`,
+        'api.lt': `export fn create(): Value {
+    return { value: helper() }
+}
+
+export class Value {
+    int value = helper()
+
+    fn read(): int {
+        return this.value
+    }
+}
+
+fn helper(): int {
+    return stored
+}
+
+int stored = 42
+`
+    })
+    assert.equal(result.status, 0, result.stderr)
+    assert.equal(result.stdout, '')
+})
+
+test('modules keep identical private names and methods isolated', () => {
+    const result = checkModules('private-names', {
+        'main.lt': `import { Value as NumberBox, create as numberBox } from "./number.lt"
+import { Value as TextBox, create as textBox } from "./text.lt"
+
+NumberBox first = numberBox()
+TextBox second = textBox()
+int number = first.read()
+string text = second.read()
+`,
+        'number.lt': `int stored = 42
+
+fn helper(): int {
+    return stored
+}
+
+export class Value {
+    int value = helper()
+
+    fn read(): int {
+        return this.value
+    }
+}
+
+export fn create(): Value {
+    return {}
+}
+`,
+        'text.lt': `string stored = "text"
+
+fn helper(): string {
+    return stored
+}
+
+export class Value {
+    string value = helper()
+
+    fn read(): string {
+        return this.value
+    }
+}
+
+export fn create(): Value {
+    return {}
+}
+`
+    })
+    assert.equal(result.status, 0, result.stderr)
+})
+
+test('imports reject private and missing names and implicit re-exports', () => {
+    for (const [name, declaration, message] of [
+        ['private-function', 'fn hidden() {\n}\n', /'hidden' is not exported/],
+        ['private-class', 'class hidden {\n}\n', /'hidden' is not exported/],
+        ['private-global', 'int hidden = 42\n', /'hidden' is not exported/],
+        ['missing', '', /has no declaration 'hidden'/],
+        ['re-export', 'import { hidden } from "./inner.lt"\n', /has no declaration 'hidden'/]
+    ]) {
+        const result = checkModules(name, {
+            'main.lt': 'import { hidden } from "./api.lt"\n',
+            'api.lt': declaration,
+            'inner.lt': 'export fn hidden() {\n}\n'
+        })
+        assert.equal(result.status, 1, name)
+        assert.match(result.stderr, message)
+        assert.match(result.stderr, /main\.lt:1:10/)
+    }
+})
+
+test('import aliases reject duplicate and conflicting module names', () => {
+    for (const [name, source, message] of [
+        ['duplicate', 'import { value as item, value as item } from "./api.lt"\n', /imported name 'item' is already declared/],
+        ['two-imports', 'import { value } from "./api.lt"\nimport { value } from "./api.lt"\n', /imported name 'value' is already declared/],
+        ['function', 'import { value } from "./api.lt"\nfn value() {\n}\n', /name 'value' conflicts with an import/],
+        ['class', 'import { value } from "./api.lt"\nclass value {\n}\n', /name 'value' conflicts with an import/],
+        ['global', 'import { value } from "./api.lt"\nint value = 1\n', /name 'value' conflicts with an import/],
+        ['native', 'import { value as print } from "./api.lt"\n', /function 'print' is already declared/]
+    ]) {
+        const result = checkModules(`binding-conflict-${name}`, {
+            'main.lt': source,
+            'api.lt': 'export fn value(): int {\n    return 1\n}\n'
+        })
+        assert.equal(result.status, 1, name)
+        assert.match(result.stderr, message)
+        assert.match(result.stderr, /main\.lt:/)
+    }
+})
+
+test('class aliases share identity but equal class names in separate modules do not', () => {
+    const api = 'export class Value {\n    int value = 1\n}\n'
+    const good = checkModules('class-alias-identity', {
+        'main.lt': `import { Value as First, Value as Second } from "./api.lt"
+First first = {}
+Second second = first
+`,
+        'api.lt': api
+    })
+    assert.equal(good.status, 0, good.stderr)
+    const bad = checkModules('class-module-identity', {
+        'main.lt': `import { Value as First } from "./first.lt"
+import { Value as Second } from "./second.lt"
+First first = {}
+Second second = first
+`,
+        'first.lt': api,
+        'second.lt': api
+    })
+    assert.equal(bad.status, 1)
+    assert.match(bad.stderr, /main\.lt:4:/)
+})
+
+test('only imported aliases are visible and functions cannot be used as types', () => {
+    for (const [name, source, message] of [
+        ['original-name', 'original()\n', /function 'original' is not declared/],
+        ['private-name', 'helper()\n', /function 'helper' is not declared/],
+        ['function-type', 'alias item = {}\n', /Unknown type 'alias'/],
+        ['argument-type', 'alias("text")\n', /argument 1 of 'alias': expected int, got string/]
+    ]) {
+        const result = checkModules(name, {
+            'main.lt': `import { original as alias } from "./api.lt"\n${source}`,
+            'api.lt': `export fn original(value: int): int {
+    return helper(value)
+}
+
+fn helper(value: int): int {
+    return value
+}
+`
+        })
+        assert.equal(result.status, 1, name)
+        assert.match(result.stderr, message)
+        assert.match(result.stderr, /main\.lt:2:/)
+    }
+})
+
+test('unused private function bodies are checked in the declaring module', () => {
+    const result = checkModules('dependency-body', {
+        'main.lt': `import { value } from "./api.lt"
+
+fn onlyHere(): int {
+    return 1
+}
+`,
+        'api.lt': `export fn value(): int {
+    return 42
+}
+
+fn unused(): int {
+    return onlyHere()
+}
+`
+    })
+    assert.equal(result.status, 1)
+    assert.match(result.stderr, /function 'onlyHere' is not declared/)
+    assert.match(result.stderr, /api\.lt:6:/)
 })

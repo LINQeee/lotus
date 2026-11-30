@@ -4,6 +4,7 @@
 #include <stdbool.h>
 
 #include "source.h"
+#include "type_checker/diagnostics.h"
 #include "native_loader/native_loader.h"
 #include "parser/parser.h"
 #include "type_checker/type_checker.h"
@@ -91,9 +92,9 @@ int main(int argc, char **argv) {
     ProgramNode *program = source->program;
     initCodegen();
     loadNativeLibraries(options.libs ? options.libs : LOTUS_RUNTIME_DIR);
-    TypeChecker *checker = typeCheckerCreate();
-    typeCheckerCheckProgram(checker, program);
-    typeCheckerDestroy(checker);
+    typeCheckerCheckCompilation(&compilation);
+    if (!options.check && source->importCount)
+        diagnosticError(source->imports[0]->base.location, "Module execution is not implemented yet");
     if (options.debug) printAST(program);
     char *outputBuildPath = NULL;
     if (options.build) {

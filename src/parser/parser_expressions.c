@@ -124,9 +124,9 @@ static Node *parsePrimary() {
 
     if (isCurrent(TOKEN_LBRACE)) return parseObject(unknownType, primaryT.location);
     if (isCurrent(TOKEN_IDENTIFIER) && peekNext().type == TOKEN_LBRACE &&
-        findClassType(primaryT.value) != unknownType) {
+        findClassType(primaryT.value, primaryT.location.source) != unknownType) {
         advance();
-        return parseObject(findClassType(primaryT.value), primaryT.location);
+        return parseObject(findClassType(primaryT.value, primaryT.location.source), primaryT.location);
     }
     if (matchCurrent(TOKEN_THIS)) return (Node *)newIdentifierNode("this", unknownType, primaryT.location);
     if (matchCurrent(TOKEN_NEW)) {

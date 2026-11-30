@@ -51,7 +51,12 @@ void createMainFunctionAndGenerateCode(const ProgramNode *program) {
     LLVMBasicBlockRef entry = LLVMAppendBlock("entry");
     LLVMMoveBuilderToEnd(entry);
 
-    generateNode((Node *)program);
+    for (size_t i = 0; i < program->count; i++) {
+        if (program->statements[i]->type != NODE_FUNCTION) generateNode(program->statements[i]);
+        if (LLVMGetBasicBlockTerminator(cg->currentBlock)) break;
+    }
+    for (size_t i = 0; i < program->count; i++)
+        if (program->statements[i]->type == NODE_FUNCTION) generateFunction((FunctionNode *)program->statements[i]);
 
     if (!LLVMGetBasicBlockTerminator(cg->currentBlock)) {
         releaseVariables(0);

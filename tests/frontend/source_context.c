@@ -27,29 +27,31 @@ int main(int argc, char **argv) {
                 if (node->type != NODE_IMPORT) continue;
                 ImportNode *import = (ImportNode *)node;
                 assert(import->module->moduleState == MODULE_LOADED);
-                for (size_t k = 0; k < import->nameCount; k++)
+                for (size_t k = 0; k < import->nameCount; k++) {
+                    assert(import->names[k].declaration->location.source == import->module);
                     printf("import %s as %s\n", import->names[k].name, import->names[k].alias);
+                }
             }
             for (size_t j = 0; j < i; j++) assert(strcmp(file->path, context.files[j]->path));
         }
         compilationDestroy(&context);
         return 0;
     }
-    SourceFile *first = compilationLoadSource(&context, argv[1]);
+    SourceFile *first = compilationLoadModule(&context, argv[1]);
     SourceLocation saved = first->tokens[3].location;
-    SourceFile *second = compilationLoadSource(&context, argv[2]);
+    SourceFile *second = compilationLoadModule(&context, argv[2]);
     size_t capacity = strlen(argv[2]) + 32;
     char *path = mallocSafe(capacity);
     for (int i = 0; i < 20; i++) {
         snprintf(path, capacity, "%s.%d.lt", argv[2], i);
-        compilationLoadSource(&context, path);
+        compilationLoadModule(&context, path);
     }
     free(path);
     assert(context.count == 22);
     assert(saved.source == first);
     assert(first->program->base.location.source == first);
     assert(second->program->base.location.source == second);
-    assert(compilationLoadSource(&context, argv[1]) == first);
+    assert(compilationLoadModule(&context, argv[1]) == first);
     assert(first->tokens[0].location.line == 1);
     assert(second->tokens[0].location.line == 1);
     if (!strcmp(argv[3], "diagnostic-first")) diagnosticError(saved, "first file marker");
@@ -67,7 +69,7 @@ int main(int argc, char **argv) {
     }
     compilationDestroy(&context);
     assert(context.files == NULL && context.count == 0);
-    compilationLoadSource(&context, argv[1]);
+    compilationLoadModule(&context, argv[1]);
     compilationDestroy(&context);
     puts("ok");
     return 0;

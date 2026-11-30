@@ -83,8 +83,8 @@ static void ensureFunctionCapacity(TypeChecker *checker) {
     }
 }
 
-static void addFunction(TypeChecker *checker, const char *name, Type *returnType, Type *const *parameterTypes,
-                        size_t parameterCount, bool variadic, SourceLocation location, bool isGlobal) {
+static TypeFunction *addFunction(TypeChecker *checker, const char *name, Type *returnType, Type *const *parameterTypes,
+                                 size_t parameterCount, bool variadic, SourceLocation location, bool isGlobal) {
     if (findFunction(checker, name)) diagnosticError(location, "function '%s' is already declared", name);
 
     ensureFunctionCapacity(checker);
@@ -95,11 +95,13 @@ static void addFunction(TypeChecker *checker, const char *name, Type *returnType
     function->returnType = returnType;
     function->parameterCount = parameterCount;
     function->variadic = variadic;
+    function->declaration = NULL;
 
     if (parameterCount > 0) {
         function->parameterTypes = mallocSafe(sizeof(Type *) * parameterCount);
         memcpy(function->parameterTypes, parameterTypes, sizeof(Type *) * parameterCount);
     } else function->parameterTypes = NULL;
+    return function;
 }
 
 static TypeFunction *findFunction(const TypeChecker *checker, const char *name) {
@@ -150,25 +152,35 @@ void typeCheckerAddNativeFunction(const char *name, Type *returnType, Type *cons
     addFunction(NULL, name, returnType, parameterTypes, parameterCount, variadic, location, true);
 }
 
+static TypeFunction functionSignature(FunctionNode *node) {
+    TypeFunction signature = {
+        .name = node->name, .returnType = node->base.dataType, .parameterCount = node->paramCount, .declaration = node};
+    if (node->paramCount) signature.parameterTypes = mallocSafe(node->paramCount * sizeof(Type *));
+    for (int i = 0; i < node->paramCount; i++) signature.parameterTypes[i] = node->params[i]->base.dataType;
+    return signature;
+}
+
+static void registerFunction(TypeChecker *checker, FunctionNode *node, const char *name, SourceLocation location) {
+    TypeFunction signature = functionSignature(node);
+    TypeFunction *function = addFunction(checker, name, signature.returnType, signature.parameterTypes,
+                                         signature.parameterCount, false, location, false);
+    function->declaration = node;
+    free(signature.parameterTypes);
+}
+
 static void collectFunctions(TypeChecker *checker, const ProgramNode *program) {
     for (size_t i = 0; i < program->count; i++) {
         Node *node = program->statements[i];
-
-        if (node->type != NODE_FUNCTION) continue;
-
-        FunctionNode *function = (FunctionNode *)node;
-        Type **parameterTypes = NULL;
-
-        if (function->paramCount > 0) {
-            parameterTypes = mallocSafe(sizeof(Type *) * function->paramCount);
-
-            for (int j = 0; j < function->paramCount; j++) parameterTypes[j] = function->params[j]->base.dataType;
+        if (node->type == NODE_FUNCTION)
+            registerFunction(checker, (FunctionNode *)node, ((FunctionNode *)node)->name, node->location);
+        else if (node->type == NODE_IMPORT) {
+            ImportNode *import = (ImportNode *)node;
+            for (size_t j = 0; j < import->nameCount; j++) {
+                ImportName *binding = &import->names[j];
+                if (binding->declaration->type == NODE_FUNCTION)
+                    registerFunction(checker, (FunctionNode *)binding->declaration, binding->alias, binding->location);
+            }
         }
-
-        addFunction(checker, function->name, function->base.dataType, parameterTypes, function->paramCount, false,
-                    function->base.location, false);
-
-        free(parameterTypes);
     }
 }
 
@@ -237,19 +249,8 @@ static Type *checkBinary(TypeChecker *checker, BinaryNode *node) {
     return result;
 }
 
-static Type *checkCall(TypeChecker *checker, CallNode *node) {
-    if (!strcmp(node->callee->name, "_arrayCreate") || !strcmp(node->callee->name, "_arrayAt") ||
-        !strcmp(node->callee->name, "_arrayLength") || !strcmp(node->callee->name, "_arrayRetain") ||
-        !strcmp(node->callee->name, "_arrayRelease"))
-        diagnosticError(node->base.location, "array runtime functions are internal");
-    if (!strcmp(node->callee->name, "_concatOwned") || strcmp(node->callee->name, "_stringRetain") == 0 ||
-        strcmp(node->callee->name, "_stringRelease") == 0)
-        diagnosticError(node->base.location, "string lifetime is managed automatically");
-
-    TypeFunction *function = findFunction(checker, node->callee->name);
-
-    if (!function) diagnosticError(node->callee->base.location, "function '%s' is not declared", node->callee->name);
-
+static Type *checkArguments(TypeChecker *checker, CallNode *node, const TypeFunction *function) {
+    node->function = function->declaration;
     if (!function->variadic && node->argumentCount != (int)function->parameterCount)
         diagnosticError(node->base.location, "function '%s' expects %zu argument%s, got %d", function->name,
                         function->parameterCount, function->parameterCount == 1 ? "" : "s", node->argumentCount);
@@ -287,6 +288,22 @@ static Type *checkCall(TypeChecker *checker, CallNode *node) {
     node->base.dataType = function->returnType;
 
     return function->returnType;
+}
+
+static Type *checkCall(TypeChecker *checker, CallNode *node) {
+    if (!strcmp(node->callee->name, "_arrayCreate") || !strcmp(node->callee->name, "_arrayAt") ||
+        !strcmp(node->callee->name, "_arrayLength") || !strcmp(node->callee->name, "_arrayRetain") ||
+        !strcmp(node->callee->name, "_arrayRelease"))
+        diagnosticError(node->base.location, "array runtime functions are internal");
+    if (!strcmp(node->callee->name, "_concatOwned") || strcmp(node->callee->name, "_stringRetain") == 0 ||
+        strcmp(node->callee->name, "_stringRelease") == 0)
+        diagnosticError(node->base.location, "string lifetime is managed automatically");
+
+    TypeFunction *function = findFunction(checker, node->callee->name);
+
+    if (!function) diagnosticError(node->callee->base.location, "function '%s' is not declared", node->callee->name);
+
+    return checkArguments(checker, node, function);
 }
 
 static Type *checkObject(TypeChecker *checker, ObjectNode *node) {
@@ -355,7 +372,10 @@ static Type *checkMethodCall(TypeChecker *checker, MethodCallNode *node) {
     free(node->call->callee->name);
     node->call->callee->name = mallocSafe(strlen(method->name) + 1);
     strcpy(node->call->callee->name, method->name);
-    return node->base.dataType = checkCall(checker, node->call);
+    TypeFunction signature = functionSignature(method);
+    node->base.dataType = checkArguments(checker, node->call, &signature);
+    free(signature.parameterTypes);
+    return node->base.dataType;
 }
 
 static Type *checkExpression(TypeChecker *checker, Node *node) {
@@ -630,6 +650,7 @@ static void checkFunction(TypeChecker *checker, FunctionNode *node) {
 
 static void checkStatement(TypeChecker *checker, Node *node) {
     switch (node->type) {
+        case NODE_IMPORT: break;
         case NODE_CLASS:
             if (checker->scope->parent || checker->currentReturnType != unknownType)
                 diagnosticError(node->location, "classes can only be declared at top level");
@@ -699,17 +720,33 @@ static void checkClass(TypeChecker *checker, ClassNode *type) {
     type->checkState = CLASS_CHECKED;
 }
 
-void typeCheckerCheckProgram(TypeChecker *checker, const ProgramNode *program) {
+static void checkProgram(TypeChecker *checker, const ProgramNode *program) {
+    SourceFile *file = program->base.location.source;
+    for (size_t i = 0; i < file->classCount; i++) checkClass(checker, file->classes[i]);
+    for (size_t i = 0; i < file->classCount; i++)
+        for (size_t j = 0; j < file->classes[i]->fieldCount; j++)
+            if (file->classes[i]->fields[j].initializer)
+                checkFunction(checker, file->classes[i]->fields[j].initializer);
+    // Initializers keep source order; function bodies see every module-level variable
     for (size_t i = 0; i < program->count; i++)
-        if (program->statements[i]->type == NODE_IMPORT)
-            diagnosticError(program->statements[i]->location, "Import name resolution is not implemented yet");
-    ClassNode **classes = program->base.location.source->classes;
-    size_t classCount = program->base.location.source->classCount;
-    collectFunctions(checker, program);
-    for (size_t i = 0; i < classCount; i++) checkClass(checker, classes[i]);
-    for (size_t i = 0; i < classCount; i++)
-        for (size_t j = 0; j < classes[i]->fieldCount; j++)
-            if (classes[i]->fields[j].initializer) checkFunction(checker, classes[i]->fields[j].initializer);
+        if (program->statements[i]->type != NODE_FUNCTION) checkStatement(checker, program->statements[i]);
+    for (size_t i = 0; i < program->count; i++)
+        if (program->statements[i]->type == NODE_FUNCTION && ((FunctionNode *)program->statements[i])->name[0] != '$')
+            checkFunction(checker, (FunctionNode *)program->statements[i]);
+}
 
-    checkProgramBody(checker, program);
+void typeCheckerCheckProgram(TypeChecker *checker, const ProgramNode *program) {
+    collectFunctions(checker, program);
+    checkProgram(checker, program);
+}
+
+void typeCheckerCheckCompilation(const CompilationContext *context) {
+    TypeChecker **checkers = mallocSafe(context->count * sizeof(TypeChecker *));
+    for (size_t i = 0; i < context->count; i++) {
+        checkers[i] = typeCheckerCreate();
+        collectFunctions(checkers[i], context->files[i]->program);
+    }
+    for (size_t i = 0; i < context->count; i++) checkProgram(checkers[i], context->files[i]->program);
+    for (size_t i = 0; i < context->count; i++) typeCheckerDestroy(checkers[i]);
+    free(checkers);
 }

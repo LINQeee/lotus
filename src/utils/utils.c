@@ -42,7 +42,7 @@ static void printNode(const Node *node, const char *prefix, bool isLast) {
         }
         case NODE_CLASS: {
             const ClassNode *type = (const ClassNode *)node;
-            printf("Class %s\n", type->name);
+            printf("%sClass %s\n", type->exported ? "Export " : "", type->name);
             for (size_t i = 0; i < type->fieldCount; i++) {
                 printf("%s  %s: %s\n", childPrefix, type->fields[i].name, typeName(type->fields[i].type));
                 if (type->fields[i].defaultValue) printNode(type->fields[i].defaultValue, childPrefix, true);
@@ -294,7 +294,8 @@ static void printNode(const Node *node, const char *prefix, bool isLast) {
             const FunctionNode *function = (const FunctionNode *)node;
 
             printPrefix(prefix, isLast);
-            printf("Function \"%s\" : %s\n", function->name, typeName(function->base.dataType));
+            printf("%sFunction \"%s\" : %s\n", function->exported ? "Export " : "", function->name,
+                   typeName(function->base.dataType));
 
             if (function->paramCount > 0) {
                 printPrefix(childPrefix, false);

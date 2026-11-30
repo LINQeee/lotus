@@ -12,7 +12,7 @@ extern ClassNode **classes;
 extern size_t classCount;
 bool isClassType(Type *type);
 ClassNode *getClass(Type *type);
-Type *findClassType(const char *name);
+Type *findClassType(const char *name, const SourceFile *file);
 void collectClasses(const Token *tokens);
 Node *parseClassDeclaration();
 Node *parseObject(Type *type, SourceLocation location);

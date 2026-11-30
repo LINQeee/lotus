@@ -1,0 +1,24 @@
+// expect: "true\n42\n"
+
+fn even(value: int): bool {
+    if value == 0 {
+        return true
+    }
+    return odd(value - 1)
+}
+
+fn odd(value: int): bool {
+    if value == 0 {
+        return false
+    }
+    return even(value - 1)
+}
+
+fn read(): int {
+    return stored
+}
+
+int stored = 42
+
+print(even(8))
+print(read())

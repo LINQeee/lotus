@@ -74,6 +74,7 @@ FunctionNode *newFunctionNode(const char *name, Type *returnType, SourceLocation
     func->base.type = NODE_FUNCTION;
     func->base.location = location;
     func->base.dataType = returnType;
+    func->exported = false;
     func->name = mallocSafe(strlen(name) + 1);
     strcpy(func->name, name);
     return func;
@@ -167,6 +168,7 @@ CallNode *newCallNode(IdentifierNode *callee, const int argCount, Node **args, S
     node->base.type = NODE_CALL;
     node->base.location = location;
     node->callee = callee;
+    node->function = NULL;
     node->argumentCount = argCount;
     node->arguments = args;
     return node;
@@ -282,7 +284,8 @@ Type *parseType() {
     if (!isDataType(token.type) && token.type != TOKEN_IDENTIFIER)
         diagnosticError(token.location, "Expected a type, got '%s'", tokenName(token.type));
     advance();
-    Type *type = token.type == TOKEN_IDENTIFIER ? findClassType(token.value) : tokenTypeToType(token.type);
+    Type *type = token.type == TOKEN_IDENTIFIER ? findClassType(token.value, token.location.source)
+                                                : tokenTypeToType(token.type);
     if (type == unknownType) diagnosticError(token.location, "Unknown type '%s'", token.value);
     if (matchCurrent(TOKEN_LBRACKET)) {
         expect(TOKEN_RBRACKET);

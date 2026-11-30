@@ -19,8 +19,8 @@ print(sum(20, 22))
 - Functions are declared at top level. Calls can precede their declaration.
 - Parameters and result types are explicit; argument types must match exactly.
 - Recursion and mutual recursion are supported.
-- Arguments are evaluated left to right. Functions can read and update visible top-level variables.
-- Function names must be unique and cannot replace registered native functions.
+- Arguments are evaluated left to right. Function bodies can read and update module-level variables, including those declared later. Initialize them before calling the function.
+- Function names must be unique within their module and cannot replace registered native functions. Use [exports and imports](/language/modules) across files.
 - Nested functions and closures are not supported.
 
 ## Return without a value

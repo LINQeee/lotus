@@ -1,0 +1,4 @@
+// error: "variable 'second' is not declared"
+
+int first = second
+int second = 42

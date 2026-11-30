@@ -1,0 +1,6 @@
+// error: "Exports are only allowed at top level"
+
+fn outer() {
+    export fn inner() {
+    }
+}

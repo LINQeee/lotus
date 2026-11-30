@@ -4,6 +4,7 @@
 
 typedef enum {
     TOKEN_IMPORT,
+    TOKEN_EXPORT,
     TOKEN_FROM,
     TOKEN_AS,
     TOKEN_CLASS,

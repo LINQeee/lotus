@@ -85,7 +85,7 @@ static SourceFile *loadSource(CompilationContext *context, const char *path, Sou
     }
     context->files[context->count++] = file;
     file->tokens = tokenize(file);
-    file->program = buildAST(file);
+    collectImports(file);
     return file;
 }
 
@@ -140,20 +140,87 @@ static char *importPath(const ImportNode *import) {
     return result;
 }
 
+static ModuleSymbol *findSymbol(const SourceFile *file, const char *name) {
+    for (size_t i = 0; i < file->symbolCount; i++)
+        if (!strcmp(file->symbols[i].name, name)) return &file->symbols[i];
+    return NULL;
+}
+
+static void bindImports(SourceFile *file) {
+    for (size_t i = 0; i < file->importCount; i++) {
+        ImportNode *import = file->imports[i];
+        for (size_t j = 0; j < import->nameCount; j++) {
+            ImportName *binding = &import->names[j];
+            for (size_t k = 0; k <= i; k++) {
+                ImportNode *previous = file->imports[k];
+                size_t count = k == i ? j : previous->nameCount;
+                for (size_t n = 0; n < count; n++)
+                    if (!strcmp(previous->names[n].alias, binding->alias))
+                        diagnosticError(binding->location, "imported name '%s' is already declared", binding->alias);
+            }
+            ModuleSymbol *symbol = findSymbol(import->module, binding->name);
+            if (!symbol)
+                diagnosticError(binding->location, "module '%s' has no declaration '%s'", import->path, binding->name);
+            if (!symbol->exported)
+                diagnosticError(binding->location, "'%s' is not exported by '%s'", binding->name, import->path);
+            binding->declaration = symbol->declaration;
+        }
+    }
+}
+
+static void registerDeclarations(SourceFile *file) {
+    for (size_t i = 0; i < file->program->count; i++) {
+        Node *node = file->program->statements[i];
+        const char *name;
+        bool exported = false;
+        const char *kind;
+        switch (node->type) {
+            case NODE_FUNCTION: {
+                FunctionNode *function = (FunctionNode *)node;
+                name = function->name;
+                if (strchr(name, '.')) continue; // Methods and default initializers are not module names
+                exported = function->exported;
+                kind = "function";
+                break;
+            }
+            case NODE_CLASS:
+                name = ((ClassNode *)node)->name;
+                exported = ((ClassNode *)node)->exported;
+                kind = "class";
+                break;
+            case NODE_DECLARATION:
+                name = ((DeclarationNode *)node)->target->name;
+                kind = "variable";
+                break;
+            default: continue;
+        }
+        if (findSymbol(file, name)) diagnosticError(node->location, "%s '%s' is already declared", kind, name);
+        for (size_t j = 0; j < file->importCount; j++) {
+            ImportNode *import = file->imports[j];
+            for (size_t k = 0; k < import->nameCount; k++)
+                if (!strcmp(import->names[k].alias, name))
+                    diagnosticError(node->location, "name '%s' conflicts with an import", name);
+        }
+        file->symbols = reallocSafe(file->symbols, (file->symbolCount + 1) * sizeof(ModuleSymbol));
+        file->symbols[file->symbolCount++] = (ModuleSymbol){name, node, exported};
+    }
+}
+
 static void loadModule(CompilationContext *context, SourceFile *file, ImportNode *via, ModuleFrame *parent) {
     if (file->moduleState == MODULE_LOADED) return;
     file->moduleState = MODULE_LOADING;
     ModuleFrame frame = {file, via, parent};
-    for (size_t i = 0; i < file->program->count; i++) {
-        Node *node = file->program->statements[i];
-        if (node->type != NODE_IMPORT) continue;
-        ImportNode *import = (ImportNode *)node;
+    for (size_t i = 0; i < file->importCount; i++) {
+        ImportNode *import = file->imports[i];
         char *path = importPath(import);
         import->module = loadSource(context, path, import->pathLocation);
         free(path);
         if (import->module->moduleState == MODULE_LOADING) importCycle(import, &frame);
         loadModule(context, import->module, import, &frame);
     }
+    bindImports(file);
+    file->program = buildAST(file);
+    registerDeclarations(file);
     file->moduleState = MODULE_LOADED;
 }
 
@@ -174,6 +241,8 @@ void compilationDestroy(CompilationContext *context) {
             classCount = 0;
         }
         free(file->classes);
+        free(file->imports);
+        free(file->symbols);
         for (size_t j = 0; file->tokens[j].type != TOKEN_EOF; j++) free(file->tokens[j].value);
         free(file->tokens);
         LLVMDisposeMemoryBuffer(file->buffer);

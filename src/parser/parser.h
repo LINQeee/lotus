@@ -179,6 +179,7 @@ typedef struct {
     Node *body;
     IdentifierNode **params;
     int paramCount;
+    bool exported;
 } FunctionNode;
 
 typedef struct {
@@ -186,6 +187,7 @@ typedef struct {
     IdentifierNode *callee;
     Node **arguments;
     int argumentCount;
+    FunctionNode *function;
 } CallNode;
 
 typedef struct {
@@ -211,6 +213,7 @@ struct ClassNode {
     FunctionNode **methods;
     size_t methodCount;
     bool defined;
+    bool exported;
     ClassCheckState checkState;
 };
 
@@ -241,6 +244,7 @@ typedef struct {
     char *name;
     char *alias;
     SourceLocation location;
+    Node *declaration;
 } ImportName;
 
 typedef struct {
@@ -250,6 +254,7 @@ typedef struct {
     ImportName *names;
     size_t nameCount;
     SourceFile *module;
+    size_t tokenEnd;
 } ImportNode;
 
 Token current();
@@ -260,6 +265,7 @@ bool matchCurrent(TokenKind type);
 Token peekNext();
 Token previous();
 
+void collectImports(SourceFile *file);
 ProgramNode *buildAST(SourceFile *file);
 
 #endif

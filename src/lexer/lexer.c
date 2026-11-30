@@ -22,6 +22,7 @@ typedef struct {
 
 static const Keyword KEYWORDS[] = {
     {"import", TOKEN_IMPORT},
+    {"export", TOKEN_EXPORT},
     {"from", TOKEN_FROM},
     {"as", TOKEN_AS},
     {"class", TOKEN_CLASS},
@@ -289,6 +290,7 @@ Token *tokenize(SourceFile *file) {
 const char *tokenName(TokenKind type) {
     switch (type) {
         case TOKEN_IMPORT: return "import";
+        case TOKEN_EXPORT: return "export";
         case TOKEN_FROM: return "from";
         case TOKEN_AS: return "as";
         case TOKEN_CLASS: return "class";

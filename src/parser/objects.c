@@ -4,6 +4,7 @@
 
 #include "../type_checker/diagnostics.h"
 #include "objects.h"
+#include "../source.h"
 #include "parser_utils.h"
 #include "parser_expressions.h"
 #include "parser_statements.h"
@@ -21,15 +22,26 @@ bool isClassType(Type *type) {
 ClassNode *getClass(Type *type) {
     return type->classNode;
 }
-Type *findClassType(const char *name) {
+Type *findClassType(const char *name, const SourceFile *file) {
     for (size_t i = 0; i < classCount; i++)
         if (!strcmp(classes[i]->name, name)) return &classes[i]->type;
+    for (size_t i = 0; i < file->importCount; i++) {
+        ImportNode *import = file->imports[i];
+        for (size_t j = 0; j < import->nameCount; j++) {
+            ImportName *binding = &import->names[j];
+            if (!strcmp(binding->alias, name) && binding->declaration->type == NODE_CLASS)
+                return &((ClassNode *)binding->declaration)->type;
+        }
+    }
     return unknownType;
 }
 void collectClasses(const Token *tokens) {
     for (size_t i = 0; tokens[i].type != TOKEN_EOF; i++) {
         if (tokens[i].type != TOKEN_CLASS || tokens[i + 1].type != TOKEN_IDENTIFIER) continue;
-        if (findClassType(tokens[i + 1].value) != unknownType) continue;
+        bool found = false;
+        for (size_t j = 0; j < classCount; j++)
+            if (!strcmp(classes[j]->name, tokens[i + 1].value)) found = true;
+        if (found) continue;
         ClassNode *type = newClassNode(tokens[i + 1].value, tokens[i].location);
         classes = reallocSafe(classes, (classCount + 1) * sizeof(ClassNode *));
         classes[classCount++] = type;
@@ -38,7 +50,7 @@ void collectClasses(const Token *tokens) {
 Node *parseClassDeclaration() {
     expect(TOKEN_CLASS);
     Token name = expect(TOKEN_IDENTIFIER);
-    ClassNode *type = getClass(findClassType(name.value));
+    ClassNode *type = getClass(findClassType(name.value, name.location.source));
     if (type->defined) diagnosticError(name.location, "Class '%s' is already declared", name.value);
     type->defined = true;
     expect(TOKEN_LBRACE);

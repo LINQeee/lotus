@@ -1,0 +1,23 @@
+// expect: "42\n42\n"
+
+export fn make(): Value {
+    return {}
+}
+
+export class Value {
+    int number = read()
+
+    fn get(): int {
+        return this.number
+    }
+}
+
+fn read(): int {
+    return number
+}
+
+int number = 42
+Value value = make()
+
+print(value.number)
+print(value.get())
