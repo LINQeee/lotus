@@ -90,7 +90,6 @@ int codegenProject(const CompilationContext *compilation, bool debug, const char
 
 void freeCodegenTables() {
     freeObjectCodegen();
-    for (int i = 0; i < cg->functionCount; i++) free(cg->functions[i].args);
     for (int i = 0; i < cg->nativeCount; i++) {
         free(cg->natives[i].name);
         free(cg->natives[i].args);

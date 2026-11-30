@@ -2,19 +2,15 @@
 #define FUNCTIONS_H
 #include <llvm-c/Types.h>
 
-#include "../../types.h"
 #include "../../../parser/parser.h"
 
 typedef struct {
     const FunctionNode *declaration;
-    int argc;
-    Type **args;
-    Type *returnType;
     LLVMTypeRef fnType;
     LLVMValueRef llvmFunction;
 } LLVMUserFunction;
 
-void collectFunctions(const Node *node);
+void declareUserFunctions(const ProgramNode *program);
 
 LLVMValueRef generateCall(const CallNode *node);
 

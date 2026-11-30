@@ -3,15 +3,12 @@
 #include "../../types.h"
 #include "lotus.h"
 #include <llvm-c/Types.h>
-#include <stdbool.h>
 
 typedef struct {
     char *name;
-    Type *returnType;
     Type **args;
-    int argc;
-    void *fn;
-    bool variadic;
+    int fixedCount;
+    Type *variadicType;
     LLVMTypeRef fnType;
     LLVMValueRef llvmFunction;
 } LLVMNativeFunction;

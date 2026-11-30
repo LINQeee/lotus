@@ -21,7 +21,6 @@ typedef struct {
     LLVMModuleRef module;
     LLVMBuilderRef builder;
     LLVMBuilderRef allocaBuilder;
-    LLVMBasicBlockRef currentAllocaBlock;
     LLVMBasicBlockRef currentBlock;
 
     SourceFile *source;

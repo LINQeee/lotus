@@ -121,6 +121,23 @@ static LLVMValueRef createLoopStorage(const char *name, Type *type, LLVMValueRef
     return storage;
 }
 
+static void generateLoopBody(const Node *body, LLVMBasicBlockRef breakBlock, LLVMBasicBlockRef continueBlock,
+                             int varsStart) {
+    if (cg->loopCount == cg->loopsCapacity) {
+        cg->loopsCapacity = cg->loopsCapacity ? cg->loopsCapacity * 2 : 16;
+        cg->loops = reallocSafe(cg->loops, cg->loopsCapacity * sizeof(LoopContext));
+    }
+    cg->loops[cg->loopCount++] =
+        (LoopContext){.breakBlock = breakBlock, .continueBlock = continueBlock, .varsStart = varsStart};
+    generateNode(body);
+    cg->loopCount--;
+    if (!LLVMGetBasicBlockTerminator(cg->currentBlock)) {
+        releaseVariables(varsStart);
+        LLVMBuildBr(cg->builder, continueBlock);
+    }
+    cg->varsCount = varsStart;
+}
+
 static void generateArrayFor(const ForNode *node) {
     int previousVarsCount = cg->varsCount;
     LLVMValueRef array = generateExpression(node->start);
@@ -143,19 +160,7 @@ static void generateArrayFor(const ForNode *node) {
     LLVMValueRef value = LLVMBuildLoad2(cg->builder, convertType(elementType), address, "array.element");
     retainIfNeeded(elementType, value);
     createLoopStorage(node->variable->name, elementType, value);
-    if (cg->loopCount == cg->loopsCapacity) {
-        cg->loopsCapacity = cg->loopsCapacity ? cg->loopsCapacity * 2 : 16;
-        cg->loops = reallocSafe(cg->loops, cg->loopsCapacity * sizeof(LoopContext));
-    }
-    cg->loops[cg->loopCount++] =
-        (LoopContext){.breakBlock = exitBlock, .continueBlock = stepBlock, .varsStart = iterationVarsStart};
-    generateNode(node->body);
-    cg->loopCount--;
-    if (!LLVMGetBasicBlockTerminator(cg->currentBlock)) {
-        releaseVariables(iterationVarsStart);
-        LLVMBuildBr(cg->builder, stepBlock);
-    }
-    cg->varsCount = iterationVarsStart;
+    generateLoopBody(node->body, exitBlock, stepBlock, iterationVarsStart);
     LLVMMoveBuilderToEnd(stepBlock);
     LLVMBuildStore(cg->builder, LLVMBuildAdd(cg->builder, current, LLVMConstInt(cg->i32Type, 1, 0), "array.next"),
                    index);
@@ -179,16 +184,7 @@ static void generateFor(const ForNode *node) {
     LLVMBuildCondBr(cg->builder, range.nonempty, bodyBlock, exitBlock);
 
     LLVMMoveBuilderToEnd(bodyBlock);
-    LoopContext loop = {.breakBlock = exitBlock, .continueBlock = stepBlock, .varsStart = cg->varsCount};
-    if (cg->loopCount == cg->loopsCapacity) {
-        cg->loopsCapacity = cg->loopsCapacity ? cg->loopsCapacity * 2 : 16;
-        cg->loops = reallocSafe(cg->loops, cg->loopsCapacity * sizeof(LoopContext));
-    }
-    cg->loops[cg->loopCount++] = loop;
-    generateScopedNode(node->body);
-    cg->loopCount--;
-    if (!LLVMGetBasicBlockTerminator(cg->currentBlock)) LLVMBuildBr(cg->builder, stepBlock);
-
+    generateLoopBody(node->body, exitBlock, stepBlock, cg->varsCount);
     LLVMMoveBuilderToEnd(stepBlock);
     generateRangeStep(&range, storage, bodyBlock, exitBlock);
     LLVMMoveBuilderToEnd(exitBlock);
@@ -207,33 +203,18 @@ static void generateWhile(const WhileNode *node) {
     LLVMBuildCondBr(cg->builder, cond, bodyBlock, exitBlock);
     LLVMMoveBuilderToEnd(bodyBlock);
 
-    LoopContext loop;
-    loop.breakBlock = exitBlock;
-    loop.varsStart = cg->varsCount;
-    loop.continueBlock = condBlock;
-    if (cg->loopCount == cg->loopsCapacity) {
-        cg->loopsCapacity = cg->loopsCapacity ? cg->loopsCapacity * 2 : 16;
-        cg->loops = reallocSafe(cg->loops, cg->loopsCapacity * sizeof(LoopContext));
-    }
-    cg->loops[cg->loopCount++] = loop;
-
-    generateScopedNode(node->body);
-    cg->loopCount--;
-    if (!LLVMGetBasicBlockTerminator(cg->currentBlock)) LLVMBuildBr(cg->builder, condBlock);
-
+    generateLoopBody(node->body, exitBlock, condBlock, cg->varsCount);
     LLVMMoveBuilderToEnd(exitBlock);
 }
 
 static void generateBreak(const BreakNode *node) {
     int index = cg->loopCount - node->level;
-    if (index < 0) index = 0;
     releaseVariables(cg->loops[index].varsStart);
     LLVMBuildBr(cg->builder, cg->loops[index].breakBlock);
 }
 
 static void generateContinue(const ContinueNode *node) {
     int index = cg->loopCount - node->level;
-    if (index < 0) index = 0;
     releaseVariables(cg->loops[index].varsStart);
     LLVMBuildBr(cg->builder, cg->loops[index].continueBlock);
 }

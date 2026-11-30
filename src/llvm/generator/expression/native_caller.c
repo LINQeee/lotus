@@ -191,12 +191,19 @@ LLVMValueRef generateNativeCall(const CallNode *node) {
     unsigned count = 0;
 
     // Variadic native functions receive the argument count before their values
-    if (native->variadic) args[count++] = LLVMConstInt(cg->i32Type, node->argumentCount, 0);
+    if (native->variadicType) args[count++] = LLVMConstInt(cg->i32Type, node->argumentCount, 0);
     for (int i = 0; i < node->argumentCount; i++) {
         const Node *arg = node->arguments[i];
-        int param = i < native->argc ? i : native->argc - 1;
+        bool variadic = i >= native->fixedCount;
+        Type *expected = variadic ? native->variadicType : native->args[i];
         values[i] = generateExpression(arg);
-        args[count++] = native->args[param] == anyType ? buildLotusValue(arg->dataType, values[i]) : values[i];
+        LLVMValueRef value = values[i];
+        if (expected == anyType) value = buildLotusValue(arg->dataType, value);
+        else if (variadic && expected == floatType)
+            value = LLVMBuildFPExt(cg->builder, value, cg->f64Type, "vararg.float");
+        else if (variadic && expected == boolType)
+            value = LLVMBuildZExt(cg->builder, value, cg->i32Type, "vararg.bool");
+        args[count++] = value;
     }
 
     LLVMValueRef result = LLVMBuildCall2(cg->builder, native->fnType, native->llvmFunction, args, count, "");

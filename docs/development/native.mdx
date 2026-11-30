@@ -53,7 +53,9 @@ The loader calls each library's `lotusRegister` entry point. Export functions un
 | No result | `LOTUS_VOID` | `void` |
 | Boxed native argument | `LOTUS_ANY` | `const LotusValue *` with type tag and payload |
 
-`LOTUS_FUNCTION(name, result, args...)` registers a fixed signature. `LOTUS_VARIADIC` uses a leading argument count; follow `print` in `lotus-core/src/io.c` for its ABI. Boxed arguments are passed by pointer on every platform to avoid platform-specific struct calling conventions. The pointer is borrowed for the call; rebuild existing native libraries for this ABI. Native `any` parameters do not enable implicit language casts.
+`LOTUS_FUNCTION(name, result, args...)` registers a fixed signature. `LOTUS_VARIADIC` passes the total Lotus argument count as the first C parameter. The last registered tag describes the repeated arguments in `...`. Earlier tags describe fixed C parameters. Each listed tag requires at least one argument. With no tags, the function accepts zero or more boxed arguments.
+
+For arguments in `...`, read `LOTUS_F32` with `va_arg(args, double)` and `LOTUS_BOOL` with `va_arg(args, int)`, following C's default argument promotions. Boxed arguments are passed by pointer on every platform to avoid platform-specific struct calling conventions. The pointer is borrowed for the call; rebuild existing native libraries for this ABI. Native `any` parameters do not enable implicit language casts.
 
 ## String ownership
 

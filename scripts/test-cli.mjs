@@ -292,7 +292,7 @@ test('loop stack and AST indentation grow beyond former limits', () => {
     assert.match(debug.stdout, /i269/)
 })
 
-test('native registrations copy dynamic names and signatures', () => {
+test('native registrations preserve dynamic signatures and C variadic arguments', () => {
     const directory = path.join(temp, 'native-dynamic')
     fs.mkdirSync(directory)
     const cFile = path.join(directory, 'dynamic.c')
@@ -300,11 +300,28 @@ test('native registrations copy dynamic names and signatures', () => {
     const params = Array.from({length: 40}, (_, i) => `int p${i}`).join(', ')
     fs.writeFileSync(cFile, `#include "lotus.h"
 #include <stdio.h>
+#include <stdarg.h>
 LOTUS_EXPORT int LOTUS_CALL native_function_with_a_name_longer_than_the_previous_sixty_three_byte_limit_299(${params}) {
     return p39;
 }
 LOTUS_EXPORT void LOTUS_CALL show(int value) {
     printf("%d\\n", value);
+}
+LOTUS_EXPORT int LOTUS_CALL weightedSum(int count, int scale, ...) {
+    va_list values;
+    va_start(values, scale);
+    double sum = 0;
+    for (int i = 1; i < count; i++) sum += va_arg(values, double);
+    va_end(values);
+    return (int)(sum * scale);
+}
+LOTUS_EXPORT int LOTUS_CALL boxedSum(int count, ...) {
+    va_list values;
+    va_start(values, count);
+    int sum = 0;
+    for (int i = 0; i < count; i++) sum += (int)va_arg(values, const LotusValue *)->value.i64;
+    va_end(values);
+    return sum;
 }
 LOTUS_NATIVE_LIBRARY {
     char name[256];
@@ -315,13 +332,19 @@ LOTUS_NATIVE_LIBRARY {
         reg(&(LotusFunctionInfo){.name = name, .returnType = LOTUS_I32, .argc = 40, .args = args, .fn = native_function_with_a_name_longer_than_the_previous_sixty_three_byte_limit_299});
     }
     LOTUS_FUNCTION(show, LOTUS_VOID, LOTUS_I32);
+    LOTUS_VARIADIC(weightedSum, LOTUS_I32, LOTUS_I32, LOTUS_F32);
+    LOTUS_VARIADIC(boxedSum, LOTUS_I32);
 }
 `)
     const flags = process.platform === 'darwin' ? ['-dynamiclib'] : ['-shared', '-fPIC']
     const built = spawnSync(process.env.CC ?? 'cc', [...flags, '-I', path.join(root, 'lotus-core'), cFile, '-o', library], {encoding: 'utf8'})
     assert.equal(built.status, 0, built.stderr)
     const args = Array.from({length: 40}, (_, i) => `    ${i}`).join(',\n')
-    checkDynamicProgram('native-tables', `show(native_function_with_a_name_longer_than_the_previous_sixty_three_byte_limit_299(\n${args}\n))\n`, '39\n', directory)
+    checkDynamicProgram('native-tables', `show(native_function_with_a_name_longer_than_the_previous_sixty_three_byte_limit_299(\n${args}\n))
+show(weightedSum(2, 1.25f, 3.75f))
+show(boxedSum())
+show(boxedSum(20, 22))
+`, '39\n10\n0\n42\n', directory)
 })
 
 const writeModules = (name, files) => {

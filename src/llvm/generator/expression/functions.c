@@ -15,48 +15,27 @@
 #include "../../types.h"
 #include "source_location.h"
 
-void collectFunctions(const Node *node) {
-    if (node->type == NODE_FUNCTION) {
-        const FunctionNode *fn = (const FunctionNode *)node;
+void declareUserFunctions(const ProgramNode *program) {
+    for (size_t i = 0; i < program->count; i++) {
+        const Node *statement = program->statements[i];
+        if (statement->type != NODE_FUNCTION) continue;
+        const FunctionNode *fn = (const FunctionNode *)statement;
 
         if (cg->functionCount == cg->functionsCapacity) {
             cg->functionsCapacity = cg->functionsCapacity ? cg->functionsCapacity * 2 : 16;
             cg->functions = reallocSafe(cg->functions, cg->functionsCapacity * sizeof(LLVMUserFunction));
         }
-        LLVMUserFunction *f = &cg->functions[cg->functionCount++];
-
-        f->declaration = fn;
-        f->args = fn->paramCount ? mallocSafe(fn->paramCount * sizeof(Type *)) : NULL;
-
-        f->argc = fn->paramCount;
-        f->returnType = fn->base.dataType;
-
+        LLVMUserFunction *function = &cg->functions[cg->functionCount++];
+        function->declaration = fn;
         LLVMTypeRef *params = fn->paramCount ? mallocSafe(fn->paramCount * sizeof(LLVMTypeRef)) : NULL;
-
-        for (int i = 0; i < fn->paramCount; i++) {
-            f->args[i] = fn->params[i]->base.dataType;
-
-            params[i] = convertType(fn->params[i]->base.dataType);
-        }
-
-        LLVMTypeRef type = LLVMFunctionType(convertType(fn->base.dataType), params, f->argc, 0);
-
+        for (int j = 0; j < fn->paramCount; j++) params[j] = convertType(fn->params[j]->base.dataType);
+        function->fnType = LLVMFunctionType(convertType(fn->base.dataType), params, fn->paramCount, 0);
         free(params);
-        f->fnType = type;
 
         char *symbol = llvmSymbolName(fn->base.location.source, "fn", fn->name);
-        f->llvmFunction = LLVMAddFunction(cg->module, symbol, type);
-        LLVMSetLinkage(f->llvmFunction, LLVMInternalLinkage);
+        function->llvmFunction = LLVMAddFunction(cg->module, symbol, function->fnType);
+        LLVMSetLinkage(function->llvmFunction, LLVMInternalLinkage);
         free(symbol);
-    } else {
-        switch (node->type) {
-            case NODE_PROGRAM: {
-                const ProgramNode *program = (const ProgramNode *)node;
-                for (int i = 0; i < program->count; i++) collectFunctions(program->statements[i]);
-                // TODO collect funcs from entire code
-                break;
-            }
-        }
     }
 }
 
@@ -72,7 +51,6 @@ void generateFunction(const FunctionNode *node) {
     LLVMUserFunction *fn = findFunction(node);
 
     LLVMBasicBlockRef prevCurBlock = cg->currentBlock;
-    LLVMBasicBlockRef prevCurAllocaBlock = cg->currentAllocaBlock;
     LLVMValueRef prevFunc = cg->currentFn;
     SourceFile *previousSource = cg->source;
     cg->source = node->base.location.source;
@@ -88,7 +66,7 @@ void generateFunction(const FunctionNode *node) {
 
     LLVMMoveBuilderToEnd(entry);
 
-    for (int i = 0; i < fn->argc; i++) {
+    for (int i = 0; i < node->paramCount; i++) {
         LLVMValueRef arg = LLVMGetParam(fn->llvmFunction, i);
         LLVMVariable *var =
             createVar(node->params[i]->name,
@@ -102,7 +80,7 @@ void generateFunction(const FunctionNode *node) {
     generateNode(node->body);
 
     if (!LLVMGetBasicBlockTerminator(cg->currentBlock)) {
-        if (fn->returnType == voidType) {
+        if (node->base.dataType == voidType) {
             releaseVariables(previousVarsCount);
             LLVMBuildRetVoid(cg->builder);
         } else {
@@ -113,12 +91,10 @@ void generateFunction(const FunctionNode *node) {
 
     cg->varsCount = previousVarsCount;
     cg->functionVarsStart = previousFunctionVarsStart;
-    cg->currentBlock = prevCurBlock;
-    cg->currentAllocaBlock = prevCurAllocaBlock;
     cg->currentFn = prevFunc;
     cg->source = previousSource;
     cg->functionBody = previousBody;
-    LLVMMoveBuilderToEnd(cg->currentBlock);
+    LLVMMoveBuilderToEnd(prevCurBlock);
 }
 
 LLVMValueRef generateCall(const CallNode *node) {

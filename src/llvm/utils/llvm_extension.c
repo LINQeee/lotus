@@ -24,9 +24,6 @@
 void LLVMMoveBuilderToEnd(const LLVMBasicBlockRef block) {
     LLVMPositionBuilderAtEnd(cg->builder, block);
     cg->currentBlock = block;
-    const char *blockName = LLVMGetBasicBlockName(block);
-    if (strstr(blockName, "while.body") == NULL && strstr(blockName, "while.cond") == NULL)
-        cg->currentAllocaBlock = block;
 }
 
 LLVMBasicBlockRef LLVMAppendBlock(const char *name) {
@@ -65,7 +62,7 @@ void createMainFunctionAndGenerateCode(const CompilationContext *compilation) {
 
     prepareMemoryCodegen();
     prepareObjectCodegen(compilation);
-    for (size_t i = 0; i < count; i++) collectFunctions((Node *)order[i]->program);
+    for (size_t i = 0; i < count; i++) declareUserFunctions(order[i]->program);
 
     LLVMTypeRef returnType = LLVMInt32TypeInContext(cg->context);
     LLVMTypeRef functionType = LLVMFunctionType(returnType, NULL, 0, 0);
@@ -119,15 +116,10 @@ LLVMTargetMachineRef getTargetMachine() {
     LLVMTargetRef target;
     char *error = NULL;
 
-    if (LLVMGetTargetFromTriple(triple, &target, &error)) {
-        fprintf(stderr, "Target error: %s\n", error);
-        LLVMDisposeMessage(error);
-        LLVMDisposeMessage(triple);
-        return NULL;
-    }
-
+    if (LLVMGetTargetFromTriple(triple, &target, &error)) exitWithError("Target error: %s", error);
     LLVMTargetMachineRef targetMachine =
         LLVMCreateTargetMachine(target, triple, "", "", LLVMCodeGenLevelAggressive, LLVMRelocPIC, LLVMCodeModelDefault);
+    if (!targetMachine) exitWithError("Failed to create target machine for %s", triple);
 
     LLVMTargetDataRef dataLayout = LLVMCreateTargetDataLayout(targetMachine);
     LLVMSetModuleDataLayout(cg->module, dataLayout);
@@ -136,10 +128,6 @@ LLVMTargetMachineRef getTargetMachine() {
     LLVMDisposeTargetData(dataLayout);
     LLVMDisposeMessage(triple);
 
-    if (!targetMachine) {
-        fprintf(stderr, "Failed to create TargetMachine\n");
-        return NULL;
-    }
     return targetMachine;
 }
 

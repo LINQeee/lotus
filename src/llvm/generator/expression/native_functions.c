@@ -84,7 +84,6 @@ LLVMTypeRef convertType(Type *type) {
         case TYPE_BOOL: return cg->boolType;
         case TYPE_F32: return cg->f32Type;
         case TYPE_F64: return cg->f64Type;
-        case TYPE_STRING: return LLVMPointerType(cg->i8Type, 0);
         case TYPE_VOID: return cg->voidType;
         case TYPE_ANY: return LLVMPointerType(lotusValueLLVMType(), 0);
     }
@@ -103,28 +102,30 @@ void prepareNativeFunction(const LotusFunctionInfo *info) {
     native->name = name;
     native->args = info->argc ? mallocSafe(info->argc * sizeof(Type *)) : NULL;
 
-    native->returnType = fromNativeType(info->returnType);
-    native->argc = info->argc;
-    native->variadic = info->variadic;
-    native->fn = info->fn;
+    Type *returnType = fromNativeType(info->returnType);
     LLVMAddSymbol(info->name, info->fn);
-
     for (int i = 0; i < info->argc; i++) native->args[i] = fromNativeType(info->args[i]);
 
+    // The last variadic type describes the repeated arguments after the fixed prefix
+    native->fixedCount = info->argc;
+    native->variadicType = NULL;
+    if (info->variadic) {
+        if (native->fixedCount) native->fixedCount--;
+        native->variadicType = info->argc ? native->args[native->fixedCount] : anyType;
+    }
+
     LLVMTypeRef *params = mallocSafe((info->argc + 1) * sizeof(LLVMTypeRef));
-    if (info->variadic) params[0] = cg->i32Type;
-    for (int i = 0; i < info->argc; i++) params[info->variadic ? i + 1 : i] = convertType(native->args[i]);
-
-    LLVMTypeRef fnType = LLVMFunctionType(convertType(native->returnType), params, info->argc, info->variadic);
+    unsigned count = 0;
+    if (info->variadic) params[count++] = cg->i32Type;
+    for (int i = 0; i < native->fixedCount; i++) params[count++] = convertType(native->args[i]);
+    native->fnType = LLVMFunctionType(convertType(returnType), params, count, info->variadic);
     free(params);
-    native->fnType = fnType;
-
-    native->llvmFunction = LLVMAddFunction(cg->module, native->name, fnType);
+    native->llvmFunction = LLVMAddFunction(cg->module, native->name, native->fnType);
 
     if (!strcmp(info->name, "_arrayCreate")) {
         unsigned kind = LLVMGetEnumAttributeKindForName("noalias", 7);
         LLVMAddAttributeAtIndex(native->llvmFunction, LLVMAttributeReturnIndex,
                                 LLVMCreateEnumAttribute(cg->context, kind, 0));
     }
-    typeCheckerAddNativeFunction(info->name, native->returnType, native->args, info->argc, info->variadic);
+    typeCheckerAddNativeFunction(info->name, returnType, native->args, info->argc, info->variadic);
 }
