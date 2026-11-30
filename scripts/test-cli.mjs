@@ -13,20 +13,29 @@ const suffix = process.platform === 'win32' ? '.exe' : '.out'
 const source = path.join(temp, 'hello world.lt')
 fs.writeFileSync(source, 'fn twice(n: int): int { return n * 2 }\nprint(twice(21))\n')
 after(() => fs.rmSync(temp, {recursive: true, force: true}))
-const run = (args, env = {}) => spawnSync(compiler, args, {
-    cwd: temp, encoding: 'utf8', env: {...process.env, LOTUS_LIBS: path.join(root, 'libs'), ...env}
+const run = (args, env = {}, input) => spawnSync(compiler, args, {
+    cwd: temp, encoding: 'utf8', input, env: {...process.env, LOTUS_LIBS: path.join(root, 'libs'), ...env}
 })
 
-const expectOutput = result => {
-    assert.equal(result.status, 0, result.stderr)
-    assert.equal(result.stdout.replaceAll('\r\n', '\n'), '42\n')
+const expectOutput = (result, expected) => {
+    assert.equal(result.status, 0, result.error?.message ?? result.stderr)
+    assert.equal(result.stdout.replaceAll('\r\n', '\n'), expected)
     assert.equal(result.stderr, '')
+}
+
+const executeProject = (file, expected, {libs, input} = {}) => {
+    const args = libs ? ['--libs', libs, file] : [file]
+    expectOutput(run(['check', ...args]), '')
+    expectOutput(run(['run', ...args], {}, input), expected)
+    expectOutput(run(['build', ...args]), '')
+    const executable = spawnSync(`${file}${suffix}`, {cwd: os.tmpdir(), encoding: 'utf8', input})
+    expectOutput(executable, expected)
 }
 
 for (const args of [[source], ['run', source]])
     test(`execute ${args[0] === 'run' ? 'explicit' : 'implicit'} run`, () => {
         const result = run(args)
-        expectOutput(result)
+        expectOutput(result, '42\n')
         assert.equal(fs.existsSync(path.join(temp, 'output.ll')), false)
     })
 
@@ -61,6 +70,16 @@ test('new preserves an existing directory and its files', () => {
     assert.equal(result.status, 1)
     assert.match(result.stderr, /Cannot create project/)
     assert.equal(fs.readFileSync(path.join(directory, 'main.lt'), 'utf8'), 'keep me')
+})
+
+test('new can be retried after creating the starter file fails', {
+    skip: process.platform === 'win32' || process.getuid() === 0
+}, () => {
+    const name = 'retry-project'
+    const failed = spawnSync('sh', ['-c', 'umask 222; exec "$@"', 'sh', compiler, 'new', name, temp], {encoding: 'utf8'})
+    assert.equal(failed.status, 1, failed.stderr)
+    assert.match(failed.stderr, /Cannot create.*main\.lt/)
+    expectOutput(run(['new', name, temp]), `Created project '${temp}/${name}'\n`)
 })
 
 test('new reports invalid arguments and missing parent directories', () => {
@@ -111,7 +130,7 @@ test('JIT does not create an executable', () => {
     const file = path.join(temp, 'jit.lt')
     fs.copyFileSync(source, file)
     const result = run(['run', file])
-    expectOutput(result)
+    expectOutput(result, '42\n')
     assert.equal(fs.existsSync(`${file}${suffix}`), false)
 })
 
@@ -120,11 +139,14 @@ test('build creates an executable without running it', () => {
     assert.equal(result.status, 0, result.stderr)
     assert.equal(result.stdout, '')
     const executable = spawnSync(`${source}${suffix}`, {cwd: os.tmpdir(), encoding: 'utf8'})
-    expectOutput(executable)
+    expectOutput(executable, '42\n')
 })
 
 test('linker failure does not execute an old binary', () => {
-    const result = run(['build', source], {CC: '/missing-cc'})
+    const file = path.join(temp, 'previous-build.lt')
+    fs.copyFileSync(source, file)
+    expectOutput(run(['build', file]), '')
+    const result = run(['build', file], {CC: '/missing-cc'})
     assert.equal(result.status, 1)
     assert.equal(result.stdout, '')
     assert.match(result.stderr, /Cannot execute/)
@@ -138,6 +160,15 @@ test('diagnostics include the input path', () => {
     assert.ok(result.stderr.includes(`${file}:1:`), result.stderr)
 })
 
+test('diagnostic carets line up with tabs in CRLF source', () => {
+    const file = path.join(temp, 'indented-error.lt')
+    fs.writeFileSync(file, 'int ok = 0\r\n\tprint(missing)\r\n')
+    const result = run(['check', file])
+    assert.equal(result.status, 1)
+    const excerpt = ['2 | \tprint(missing)', '  | \t      ^^^^^^^', ''].join(os.EOL)
+    assert.ok(result.stderr.endsWith(excerpt), result.stderr)
+})
+
 test('reject embedded null bytes', () => {
     const file = path.join(temp, 'null.lt')
     fs.writeFileSync(file, 'print(1)\0print(2)')
@@ -146,7 +177,7 @@ test('reject embedded null bytes', () => {
 
 test('default runtime works outside the checkout', () => {
     const result = run([source], {LOTUS_LIBS: undefined})
-    expectOutput(result)
+    expectOutput(result, '42\n')
 })
 
 test('missing source prints usage and fails', () => {
@@ -156,7 +187,7 @@ test('missing source prints usage and fails', () => {
 })
 
 test('run does not need a linker', () => {
-    expectOutput(run(['run', source], {CC: '/missing-cc'}))
+    expectOutput(run(['run', source], {CC: '/missing-cc'}), '42\n')
 })
 
 test('build exports IR without executing', () => {
@@ -181,35 +212,22 @@ for i in 1..100 value += "b"
 print(value == "a" + value)
 `)
     const expected = '1|2|3.500000|4.500000|true|hello\ntruefalsetruetrue\n9223372036854775807\n8.000000\nfalse\n'
-    const jit = run(['run', file])
-    assert.equal(jit.status, 0, jit.stderr)
-    assert.equal(jit.stdout.replaceAll('\r\n', '\n'), expected)
-    const build = run(['build', file])
-    assert.equal(build.status, 0, build.stderr)
-    const executable = spawnSync(`${file}${suffix}`, {cwd: os.tmpdir(), encoding: 'utf8'})
-    assert.equal(executable.status, 0, executable.stderr)
-    assert.equal(executable.stdout.replaceAll('\r\n', '\n'), expected)
+    executeProject(file, expected)
 })
-
 
 test('UTF-8 paths and runtime strings work with redirected input', () => {
     const file = path.join(temp, 'пример.lt')
     fs.writeFileSync(file, 'print(input() + "世界")\n')
-    const options = {cwd: temp, encoding: 'utf8', input: 'привет\n', env: {...process.env, LOTUS_LIBS: path.join(root, 'libs')}}
-    const jit = spawnSync(compiler, ['run', file], options)
-    assert.equal(jit.status, 0, jit.stderr)
-    assert.equal(jit.stdout.replaceAll('\r\n', '\n'), 'привет世界\n')
-    const build = run(['build', file])
-    assert.equal(build.status, 0, build.stderr)
-    const executable = spawnSync(`${file}${suffix}`, [], options)
-    assert.equal(executable.status, 0, executable.stderr)
-    assert.equal(executable.stdout.replaceAll('\r\n', '\n'), 'привет世界\n')
+    executeProject(file, 'привет世界\n', {input: 'привет\n'})
 })
 
 test('arrays work in JIT and executable builds', () => {
     const file = path.join(temp, 'arrays.lt')
     fs.writeFileSync(file, `
-fn words(): string[] { return ["hel" + "lo", "world"] }
+fn words(): string[] {
+    return ["hel" + "lo", "world"]
+}
+
 string[] items = words()
 string[] alias = items
 items = []
@@ -220,15 +238,7 @@ values[1] = 42
 print(values[1])
 print(items.length)
 `)
-    const expected = 'hello\nLotus\n42\n0\n'
-    const jit = run(['run', file])
-    assert.equal(jit.status, 0, jit.stderr)
-    assert.equal(jit.stdout.replaceAll('\r\n', '\n'), expected)
-    const build = run(['build', file])
-    assert.equal(build.status, 0, build.stderr)
-    const executable = spawnSync(`${file}${suffix}`, {cwd: temp, encoding: 'utf8'})
-    assert.equal(executable.status, 0, executable.stderr)
-    assert.equal(executable.stdout.replaceAll('\r\n', '\n'), expected)
+    executeProject(file, 'hello\nLotus\n42\n0\n')
 })
 
 test('array bounds fail at runtime in both execution modes', () => {
@@ -245,19 +255,10 @@ test('array bounds fail at runtime in both execution modes', () => {
 })
 
 // Generate large inputs here to keep boundary tests readable and avoid giant fixtures
-const checkDynamicProgram = (name, text, expected, libs = path.join(root, 'libs')) => {
+const checkDynamicProgram = (name, text, expected, libs) => {
     const file = path.join(temp, `${name}.lt`)
     fs.writeFileSync(file, text)
-    const checked = run(['check', '--libs', libs, file])
-    assert.equal(checked.status, 0, checked.stderr)
-    const jit = run(['run', '--libs', libs, file])
-    assert.equal(jit.status, 0, jit.stderr)
-    assert.equal(jit.stdout.replaceAll('\r\n', '\n'), expected)
-    const built = run(['build', '--libs', libs, file])
-    assert.equal(built.status, 0, built.stderr)
-    const aot = spawnSync(`${file}${suffix}`, {cwd: temp, encoding: 'utf8'})
-    assert.equal(aot.status, 0, aot.stderr)
-    assert.equal(aot.stdout.replaceAll('\r\n', '\n'), expected)
+    executeProject(file, expected, {libs})
     return file
 }
 
@@ -275,7 +276,33 @@ test('variable tables grow and preserve shadowed bindings', () => {
 test('user, method and variadic calls accept more than 256 arguments', () => {
     const params = Array.from({length: 300}, (_, i) => `    p${i}: int`).join(',\n')
     const args = Array.from({length: 300}, (_, i) => `    ${i}`).join(',\n')
-    checkDynamicProgram('many-arguments', `fn last(\n${params}\n): int {\n    return p299\n}\nclass Box {\n    fn last(\n${params}\n): int {\n        return p299\n    }\n}\nBox box = {}\nprint(last(\n${args}\n))\nprint(box.last(\n${args}\n))\nprint(\n${Array(300).fill('    "x"').join(',\n')}\n)\n`, `299\n299\n${'x'.repeat(300)}\n`)
+    const strings = Array(300).fill('    "x"').join(',\n')
+    const program = `fn last(
+${params}
+): int {
+    return p299
+}
+
+class Box {
+    fn last(
+${params}
+    ): int {
+        return p299
+    }
+}
+
+Box box = {}
+print(last(
+${args}
+))
+print(box.last(
+${args}
+))
+print(
+${strings}
+)
+`
+    checkDynamicProgram('many-arguments', program, `299\n299\n${'x'.repeat(300)}\n`)
 })
 
 test('loop stack and AST indentation grow beyond former limits', () => {
@@ -450,24 +477,6 @@ test('dependency read and syntax errors identify the right file and import', () 
     assert.ok(result.stderr.includes('value.lt:1:1'), result.stderr)
     assert.ok(result.stderr.includes('1 | &'), result.stderr)
 })
-
-const executeProject = (entry, expected, env = {}) => {
-    const checked = run(['check', entry], env)
-    assert.equal(checked.status, 0, checked.stderr)
-    assert.equal(checked.stdout, '')
-    const jit = run(['run', entry], env)
-    assert.equal(jit.status, 0, jit.stderr)
-    assert.equal(jit.stdout.replaceAll('\r\n', '\n'), expected)
-    const built = run(['build', entry], env)
-    assert.equal(built.status, 0, built.stderr)
-    assert.equal(built.stdout, '')
-    const aot = spawnSync(`${entry}${suffix}`, {
-        cwd: os.tmpdir(), encoding: 'utf8', env: {...process.env, ...env}
-    })
-    assert.equal(aot.status, 0, aot.stderr)
-    assert.equal(aot.stdout.replaceAll('\r\n', '\n'), expected)
-    return {jit, aot}
-}
 
 test('project initialization runs dependencies before the entry in JIT and AOT', () => {
     const directory = writeModules('module-execution', {

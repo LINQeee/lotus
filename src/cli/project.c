@@ -8,8 +8,11 @@
 
 #ifdef _WIN32
 #include <direct.h>
+#define REMOVE_DIRECTORY _rmdir
 #else
 #include <sys/stat.h>
+#include <unistd.h>
+#define REMOVE_DIRECTORY rmdir
 #endif
 
 void createProject(const char *name, const char *parent) {
@@ -27,10 +30,18 @@ void createProject(const char *name, const char *parent) {
     char *file = mallocSafe(strlen(directory) + sizeof("/main.lt"));
     sprintf(file, "%s/main.lt", directory);
     FILE *output = fopen(file, "wbx");
-    if (!output) exitWithError("Cannot create '%s': %s", file, strerror(errno));
+    if (!output) {
+        int error = errno;
+        REMOVE_DIRECTORY(directory);
+        exitWithError("Cannot create '%s': %s", file, strerror(error));
+    }
     size_t written = fwrite(PROJECT_TEMPLATE, 1, sizeof(PROJECT_TEMPLATE), output);
     int closed = fclose(output);
-    if (written != sizeof(PROJECT_TEMPLATE) || closed) exitWithError("Cannot write '%s'", file);
+    if (written != sizeof(PROJECT_TEMPLATE) || closed) {
+        remove(file);
+        REMOVE_DIRECTORY(directory);
+        exitWithError("Cannot write '%s'", file);
+    }
     printf("Created project '%s'\n", directory);
     free(file);
     free(directory);

@@ -3,6 +3,7 @@
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "../source.h"
 #include "source_location.h"
@@ -20,29 +21,6 @@ static const char *findLineStart(const char *source, size_t targetLine) {
     return lineStart;
 }
 
-static size_t lineLength(const char *lineStart) {
-    size_t length = 0;
-
-    while (lineStart[length] != '\0' && lineStart[length] != '\n') length++;
-
-    return length;
-}
-
-static void printLineNumber(size_t line, size_t width) {
-    fprintf(stderr, "%*zu | ", (int)width, line);
-}
-
-static size_t digits(size_t value) {
-    size_t result = 1;
-
-    while (value >= 10) {
-        value /= 10;
-        result++;
-    }
-
-    return result;
-}
-
 _Noreturn void diagnosticError(SourceLocation location, const char *format, ...) {
     fprintf(stderr, "error: ");
 
@@ -51,41 +29,26 @@ _Noreturn void diagnosticError(SourceLocation location, const char *format, ...)
     vfprintf(stderr, format, args);
     va_end(args);
 
-    fprintf(stderr, "\n");
-
-    fprintf(stderr, " --> %s:%zu:%zu\n", location.source->path, location.line, location.column);
+    fprintf(stderr, "\n --> %s:%zu:%zu\n", location.source->path, location.line, location.column);
 
     if (!location.source->text) exit(EXIT_FAILURE);
-    const char *lineStart = findLineStart(location.source->text, location.line);
+    const char *line = findLineStart(location.source->text, location.line);
+    size_t length = strcspn(line, "\n");
+    if (length && line[length - 1] == '\r') length--;
 
-    size_t length = lineLength(lineStart);
+    int width = fprintf(stderr, "%zu", location.line);
+    fputs(" | ", stderr);
+    fwrite(line, 1, length, stderr);
+    fprintf(stderr, "\n%*s | ", width, "");
 
-    printLineNumber(location.line, digits(location.line));
+    size_t offset = location.column - 1;
+    if (offset > length) offset = length;
+    for (size_t i = 0; i < offset; i++) fputc(line[i] == '\t' ? '\t' : ' ', stderr);
 
-    fwrite(lineStart, 1, length, stderr);
-    fprintf(stderr, "\n");
-
-    size_t numberWidth = digits(location.line);
-
-    fprintf(stderr, "%*s | ", (int)numberWidth, "");
-
-    for (size_t i = 1; i < location.column; i++) fputc(' ', stderr);
-
-    size_t markerLength = location.length;
-
-    if (markerLength == 0) markerLength = 1;
-
-    if (location.column > length + 1) {
-        markerLength = 1;
-    } else {
-        size_t available = length - (location.column - 1);
-        if (markerLength > available) markerLength = available;
-        if (markerLength == 0) markerLength = 1;
-    }
-
-    for (size_t i = 0; i < markerLength; i++) fputc('^', stderr);
-
+    size_t marked = location.length;
+    if (marked > length - offset) marked = length - offset;
+    fputc('^', stderr);
+    for (size_t i = 1; i < marked; i++) fputc('^', stderr);
     fputc('\n', stderr);
-
     exit(EXIT_FAILURE);
 }
