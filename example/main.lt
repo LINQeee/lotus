@@ -1,30 +1,32 @@
-import { Battery } from "./power.lt"
-import { forecast, printForecast } from "./weather.lt"
+import { Menu } from "./menu.lt"
+import { Order } from "./order.lt"
 
-// Plan a small research station's power supply over six days
-int[] sunlight = [8, 3, 0, 7, 2, 9]
-int[] demand = [4, 6, 10, 3, 7, 4]
-Battery station = {
-    capacity: 12,
-    charge: 5
+Menu menu = {}
+Order order = {
+    menu: menu,
+    quantities: new int[menu.names.length]
 }
 
-print("SOLAR STATION")
-print("Starting battery: ", station.charge, "/", station.capacity)
+menu.show()
+print("Type a drink name to add it. Press Enter to checkout.")
 
-for i in 0..sunlight.length - 1 {
-    int day = i + 1
-    printForecast(day, sunlight[i])
-    int produced = forecast(sunlight[i])
-    station.store(produced)
-    int missing = station.supply(demand[i])
-    print("  Produced: ", produced, " | demand: ", demand[i])
-    print("  Battery: ", station.charge, "/", station.capacity)
-    if missing > 0 {
-        print("  Backup generator: ", missing, " units")
-    } else {
-        print("  All systems powered by solar energy")
+while true {
+    string drink = input()
+    if drink == "" break
+
+    int item = menu.find(drink)
+    if item == -1 {
+        print("Choose a drink name from the menu above.")
+        continue
     }
+
+    order.add(item)
 }
 
-print("Backup energy used: ", station.backup)
+if order.cups == 0 {
+    print("No coffee today? See you next time!")
+} else {
+    print("\nPromo code? Try LOTUS for 10% off, or press Enter to skip.")
+    string coupon = input()
+    order.receipt(coupon)
+}

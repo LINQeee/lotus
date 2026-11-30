@@ -1,0 +1,42 @@
+import { Menu } from "./menu.lt"
+
+export class Order {
+    Menu menu
+    int[] quantities
+    int cups = 0
+
+    fn add(item: int) {
+        this.quantities[item]++
+        this.cups++
+        print("  + ", this.menu.names[item], "  [", this.cups, " in your order]")
+    }
+
+    fn receipt(coupon: string) {
+        print("\n────────── YOUR ORDER ───────────")
+        int subtotal = 0
+        for i in 0..!this.quantities.length {
+            int quantity = this.quantities[i]
+            if quantity == 0 continue
+
+            int price = quantity * this.menu.prices[i]
+            subtotal += price
+            print("  ", quantity, " × ", this.menu.names[i], " · ", price, " USD")
+        }
+
+        int discount = 0
+        if coupon == "LOTUS" {
+            discount = subtotal / 10
+        } else if coupon != "" {
+            print("  Unknown promo code")
+        }
+
+        print("────────────────────────────────")
+        print("  Subtotal       ", subtotal, " USD")
+        if discount > 0 {
+            print("  LOTUS −10%     −", discount, " USD")
+        }
+        print("  TOTAL          ", subtotal - discount, " USD")
+        print("────────────────────────────────")
+        print("  Fresh coffee. Happy coding.\n")
+    }
+}

@@ -1,0 +1,21 @@
+export class Menu {
+    string[] names = ["espresso", "cappuccino", "latte"]
+    int[] prices = [180, 250, 280]
+
+    fn show() {
+        print("╭────────────────────────────────╮")
+        print("│          LOTUS COFFEE          │")
+        print("╰────────────────────────────────╯")
+        for i in 0..!this.names.length {
+            print("  ", this.names[i], " · ", this.prices[i], " USD")
+        }
+        print("")
+    }
+
+    fn find(name: string): int {
+        for i in 0..!this.names.length {
+            if this.names[i] == name return i
+        }
+        return -1
+    }
+}
