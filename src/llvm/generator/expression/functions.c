@@ -1,8 +1,6 @@
 #include <stdlib.h>
-#include <string.h>
 #include <llvm-c/Core.h>
 #include <llvm-c/Types.h>
-#include <stdio.h>
 
 #include "../../../utils/cutils.h"
 #include "native_caller.h"
@@ -15,6 +13,7 @@
 #include "expression_generator.h"
 #include "../../var_manager.h"
 #include "../../types.h"
+#include "source_location.h"
 
 void collectFunctions(const Node *node) {
     if (node->type == NODE_FUNCTION) {
@@ -26,7 +25,7 @@ void collectFunctions(const Node *node) {
         }
         LLVMUserFunction *f = &cg->functions[cg->functionCount++];
 
-        f->name = fn->name;
+        f->declaration = fn;
         f->args = fn->paramCount ? mallocSafe(fn->paramCount * sizeof(Type *)) : NULL;
 
         f->argc = fn->paramCount;
@@ -45,9 +44,7 @@ void collectFunctions(const Node *node) {
         free(params);
         f->fnType = type;
 
-        size_t length = strlen(f->name) + sizeof("$lotus.");
-        char *symbol = mallocSafe(length);
-        snprintf(symbol, length, "$lotus.%s", f->name);
+        char *symbol = llvmSymbolName(fn->base.location.source, "fn", fn->name);
         f->llvmFunction = LLVMAddFunction(cg->module, symbol, type);
         LLVMSetLinkage(f->llvmFunction, LLVMInternalLinkage);
         free(symbol);
@@ -63,20 +60,22 @@ void collectFunctions(const Node *node) {
     }
 }
 
-LLVMUserFunction *findFunction(const char *name) {
+LLVMUserFunction *findFunction(const FunctionNode *declaration) {
     for (int i = 0; i < cg->functionCount; i++) {
-        if (strcmp(cg->functions[i].name, name) == 0) return &cg->functions[i];
+        if (cg->functions[i].declaration == declaration) return &cg->functions[i];
     }
 
     return NULL;
 }
 
 void generateFunction(const FunctionNode *node) {
-    LLVMUserFunction *fn = findFunction(node->name);
+    LLVMUserFunction *fn = findFunction(node);
 
     LLVMBasicBlockRef prevCurBlock = cg->currentBlock;
     LLVMBasicBlockRef prevCurAllocaBlock = cg->currentAllocaBlock;
     LLVMValueRef prevFunc = cg->currentFn;
+    SourceFile *previousSource = cg->source;
+    cg->source = node->base.location.source;
     const Node *previousBody = cg->functionBody;
     cg->functionBody = node->body;
     int previousVarsCount = cg->varsCount;
@@ -117,29 +116,25 @@ void generateFunction(const FunctionNode *node) {
     cg->currentBlock = prevCurBlock;
     cg->currentAllocaBlock = prevCurAllocaBlock;
     cg->currentFn = prevFunc;
+    cg->source = previousSource;
     cg->functionBody = previousBody;
     LLVMMoveBuilderToEnd(cg->currentBlock);
 }
 
 LLVMValueRef generateCall(const CallNode *node) {
-    char *name = (node->callee)->name;
+    if (!node->function) return generateNativeCall(node);
+    LLVMUserFunction *fn = findFunction(node->function);
 
-    LLVMUserFunction *fn = findFunction(name);
+    LLVMValueRef *args = node->argumentCount ? mallocSafe(node->argumentCount * sizeof(LLVMValueRef)) : NULL;
 
-    if (fn) {
-        LLVMValueRef *args = node->argumentCount ? mallocSafe(node->argumentCount * sizeof(LLVMValueRef)) : NULL;
-
-        for (int i = 0; i < node->argumentCount; i++) {
-            args[i] = generateExpression(node->arguments[i]);
-        }
-        LLVMValueRef result = LLVMBuildCall2(cg->builder, fn->fnType, fn->llvmFunction, args, node->argumentCount,
-                                             node->base.dataType == voidType ? "" : "calltmp");
-        for (int i = 0; i < node->argumentCount; i++) {
-            releaseIfNeeded(node->arguments[i]->dataType, args[i]);
-        }
-        free(args);
-        return result;
+    for (int i = 0; i < node->argumentCount; i++) {
+        args[i] = generateExpression(node->arguments[i]);
     }
-
-    return generateNativeCall(node);
+    LLVMValueRef result = LLVMBuildCall2(cg->builder, fn->fnType, fn->llvmFunction, args, node->argumentCount,
+                                         node->base.dataType == voidType ? "" : "calltmp");
+    for (int i = 0; i < node->argumentCount; i++) {
+        releaseIfNeeded(node->arguments[i]->dataType, args[i]);
+    }
+    free(args);
+    return result;
 }

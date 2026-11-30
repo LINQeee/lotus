@@ -8,7 +8,7 @@ import {fileURLToPath} from 'node:url'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const compiler = path.resolve(process.env.LOTUS_COMPILER ?? path.join(root, 'cmake-build-debug/lotus'))
-const temp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'lotus-cli-')))
+const temp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'lotus-cli-')))
 const suffix = process.platform === 'win32' ? '.exe' : '.out'
 const source = path.join(temp, 'hello world.lt')
 fs.writeFileSync(source, 'fn twice(n: int): int { return n * 2 }\nprint(twice(21))\n')
@@ -324,69 +324,6 @@ LOTUS_NATIVE_LIBRARY {
     checkDynamicProgram('native-tables', `show(native_function_with_a_name_longer_than_the_previous_sixty_three_byte_limit_299(\n${args}\n))\n`, '39\n', directory)
 })
 
-let frontendHarness
-const buildFrontendHarness = () => {
-    if (frontendHarness) return frontendHarness
-    const config = JSON.parse(fs.readFileSync(path.join(root, 'lotus-scripts-config.json'), 'utf8'))
-    const cmake = process.env.CMAKE ?? config.cmake ?? 'cmake'
-    let buildDirectory = path.dirname(compiler)
-    if (!fs.existsSync(path.join(buildDirectory, 'CMakeCache.txt'))) {
-        buildDirectory = path.join(temp, 'frontend-build')
-        const configured = spawnSync(cmake, [
-            '-S', root, '-B', buildDirectory, '-G', 'Ninja', '-DLOTUS_BUILD_CORE=OFF',
-            '-DCMAKE_BUILD_TYPE=Debug'
-        ], {encoding: 'utf8'})
-        assert.equal(configured.status, 0, configured.error?.message || configured.stderr || configured.stdout)
-    }
-    const built = spawnSync(cmake, [
-        '--build', buildDirectory, '--target', 'source_context_test'
-    ], {encoding: 'utf8'})
-    assert.equal(built.status, 0, built.error?.message || built.stderr || built.stdout)
-    frontendHarness = path.join(buildDirectory, `source_context_test${process.platform === 'win32' ? '.exe' : ''}`)
-    return frontendHarness
-}
-
-test('source contexts retain independent files, ASTs and diagnostic locations', () => {
-    const harness = buildFrontendHarness()
-    const first = path.join(temp, 'first source.lt')
-    const second = path.join(temp, 'second source.lt')
-    const firstText = 'class Shared {\n    int value = 1\n}\nShared item = {}\nitem.value += 2\n'
-    const secondText = 'class Shared {\n    string value = "second"\n}\nShared item = {}\nitem.value += "!"\n'
-    fs.writeFileSync(first, firstText)
-    fs.writeFileSync(second, secondText)
-    for (let i = 0; i < 20; i++) fs.writeFileSync(`${second}.${i}.lt`, secondText)
-    const execute = mode => spawnSync(harness, [first, second, mode], {encoding: 'utf8'})
-    const success = execute('check')
-    assert.equal(success.status, 0, success.stderr)
-    assert.equal(success.stdout, 'ok\n')
-    for (const [mode, file, marker, line] of [
-        ['diagnostic-first', first, 'first file marker', 'int value = 1'],
-        ['diagnostic-second', second, 'second file marker', 'string value = "second"']
-    ]) {
-        const result = execute(mode)
-        assert.equal(result.status, 1)
-        assert.ok(result.stderr.includes(`${file}:2:5`), result.stderr)
-        assert.ok(result.stderr.includes(marker), result.stderr)
-        assert.ok(result.stderr.includes(`2 |     ${line}`), result.stderr)
-    }
-    fs.writeFileSync(first, 'int wrong = "first source type error"\n')
-    const error = execute('check-first')
-    assert.equal(error.status, 1)
-    assert.ok(error.stderr.includes(`${first}:1:`), error.stderr)
-    assert.ok(error.stderr.includes('int wrong = "first source type error"'), error.stderr)
-    assert.ok(!error.stderr.includes('string value = "second"'), error.stderr)
-    fs.writeFileSync(first, firstText)
-    fs.writeFileSync(second, 'int unfinished =\n')
-    const syntax = execute('check')
-    assert.equal(syntax.status, 1)
-    assert.ok(syntax.stderr.includes(`${second}:2:1`), syntax.stderr)
-    fs.writeFileSync(second, '&\n')
-    const lexical = execute('check')
-    assert.equal(lexical.status, 1)
-    assert.ok(lexical.stderr.includes(`${second}:1:1`), lexical.stderr)
-    assert.ok(lexical.stderr.includes('1 | &'), lexical.stderr)
-})
-
 const writeModules = (name, files) => {
     const directory = path.join(temp, name)
     for (const [relative, source] of Object.entries(files)) {
@@ -397,13 +334,14 @@ const writeModules = (name, files) => {
     return directory
 }
 
-const loadModules = (entry, count) => {
-    const result = spawnSync(buildFrontendHarness(), [entry, String(count), 'modules'], {
-        cwd: os.tmpdir(), encoding: 'utf8'
-    })
+const checkModuleGraph = (entry, count) => {
+    const result = run(['check', '--debug', entry])
     assert.equal(result.status, 0, result.stderr)
-    assert.ok(result.stdout.startsWith(`files ${count}\n`), result.stdout)
-    return result.stdout
+    const output = result.stdout.replaceAll('\r\n', '\n')
+    const sources = output.split('\n').filter(line => line.startsWith('###### AST: '))
+    assert.equal(sources.length, count, output)
+    assert.equal(new Set(sources).size, count, output)
+    return output
 }
 
 test('module loader resolves relative paths, aliases and shared dependencies once', () => {
@@ -414,11 +352,11 @@ test('module loader resolves relative paths, aliases and shared dependencies onc
         'shared.lt': 'export fn value(): int {\n    return 42\n}\n',
         'sub/empty.lt': ''
     })
-    const output = loadModules(path.join(directory, 'main.lt'), 4)
-    assert.match(output, /import value as leftValue/)
-    assert.match(output, /import extra as extra/)
-    assert.match(output, /import value as rightValue/)
-    assert.equal(output.split('\n').filter(line => line.startsWith('module ') && line.endsWith('shared.lt')).length, 1)
+    const output = checkModuleGraph(path.join(directory, 'main.lt'), 4)
+    assert.match(output, /value as leftValue/)
+    assert.match(output, /extra as extra/)
+    assert.match(output, /value as rightValue/)
+    assert.equal(output.split('\n').filter(line => line.startsWith('###### AST: ') && line.endsWith('shared.lt')).length, 1)
 })
 
 test('two module graphs can load the same library outside their project directories', () => {
@@ -427,8 +365,8 @@ test('two module graphs can load the same library outside their project director
         'two/main.lt': 'import { value } from "../shared library/общая.lt"\n',
         'shared library/общая.lt': 'export fn value(): int {\n    return 42\n}\n'
     })
-    loadModules(path.join(directory, 'one/main.lt'), 2)
-    loadModules(path.join(directory, 'two/main.lt'), 2)
+    checkModuleGraph(path.join(directory, 'one/main.lt'), 2)
+    checkModuleGraph(path.join(directory, 'two/main.lt'), 2)
 })
 
 test('module identity and relative paths follow symbolic link targets', {skip: process.platform === 'win32'}, () => {
@@ -438,7 +376,7 @@ test('module identity and relative paths follow symbolic link targets', {skip: p
         'library/other.lt': 'export fn other(): int {\n    return 42\n}\n'
     })
     fs.symlinkSync(path.join(directory, 'library/value.lt'), path.join(directory, 'alias.lt'))
-    loadModules(path.join(directory, 'main.lt'), 3)
+    checkModuleGraph(path.join(directory, 'main.lt'), 3)
     fs.writeFileSync(path.join(directory, 'library/other.lt'), 'import { value } from "../alias.lt"\n')
     const result = run(['check', path.join(directory, 'main.lt')])
     assert.equal(result.status, 1)
@@ -490,21 +428,39 @@ test('dependency read and syntax errors identify the right file and import', () 
     assert.ok(result.stderr.includes('1 | &'), result.stderr)
 })
 
-test('module checking resolves bindings without executing dependencies', () => {
-    const directory = writeModules('module-bindings', {
-        'main.lt': 'import { value } from "./value.lt"\nprint("entry must not run")\n',
-        'value.lt': 'export fn value(): int {\n    return 42\n}\nprint("dependency must not run")\n'
-    })
-    loadModules(path.join(directory, 'main.lt'), 2)
-    const checked = run(['check', path.join(directory, 'main.lt')])
+const executeProject = (entry, expected, env = {}) => {
+    const checked = run(['check', entry], env)
     assert.equal(checked.status, 0, checked.stderr)
     assert.equal(checked.stdout, '')
-    for (const command of ['run', 'build']) {
-        const result = run([command, path.join(directory, 'main.lt')])
-        assert.equal(result.status, 1)
-        assert.equal(result.stdout, '')
-        assert.match(result.stderr, /Module execution is not implemented yet/)
-    }
+    const jit = run(['run', entry], env)
+    assert.equal(jit.status, 0, jit.stderr)
+    assert.equal(jit.stdout.replaceAll('\r\n', '\n'), expected)
+    const built = run(['build', entry], env)
+    assert.equal(built.status, 0, built.stderr)
+    assert.equal(built.stdout, '')
+    const aot = spawnSync(`${entry}${suffix}`, {
+        cwd: os.tmpdir(), encoding: 'utf8', env: {...process.env, ...env}
+    })
+    assert.equal(aot.status, 0, aot.stderr)
+    assert.equal(aot.stdout.replaceAll('\r\n', '\n'), expected)
+    return {jit, aot}
+}
+
+test('project initialization runs dependencies before the entry in JIT and AOT', () => {
+    const directory = writeModules('module-execution', {
+        'main.lt': `print("entry")
+import { value } from "./value.lt"
+print(value())
+`,
+        'value.lt': `export fn value(): int {
+    return number
+}
+
+int number = 42
+print("dependency")
+`
+    })
+    executeProject(path.join(directory, 'main.lt'), 'dependency\nentry\n42\n')
 })
 
 test('module dependency graphs grow beyond fixed table sizes', () => {
@@ -512,12 +468,24 @@ test('module dependency graphs grow beyond fixed table sizes', () => {
     for (let i = 0; i < 300; i++)
         files[`part${i}.lt`] = (i === 299 ? '' : `import { value as following } from "./part${i + 1}.lt"\n`) + 'export fn value(): int {\n    return 1\n}\n'
     const directory = writeModules('module-chain', files)
-    loadModules(path.join(directory, 'part0.lt'), 300)
+    checkModuleGraph(path.join(directory, 'part0.lt'), 300)
+    fs.appendFileSync(path.join(directory, 'part0.lt'), 'print(value())\n')
+    executeProject(path.join(directory, 'part0.lt'), '1\n')
 })
 
 const checkModules = (name, files) => {
     const directory = writeModules(name, files)
-    return run(['check', path.join(directory, 'main.lt')])
+    const entry = path.join(directory, 'main.lt')
+    const checked = run(['check', entry])
+    if (checked.status !== 0)
+        for (const command of ['run', 'build']) {
+            const result = run([command, entry])
+            assert.equal(result.status, checked.status, result.stderr)
+            assert.equal(result.stderr, checked.stderr)
+            assert.equal(result.stdout, '')
+            assert.equal(fs.existsSync(`${entry}${suffix}`), false)
+        }
+    return checked
 }
 
 test('imported functions and classes resolve aliases, signatures, defaults and methods', () => {
@@ -714,4 +682,262 @@ fn unused(): int {
     assert.equal(result.status, 1)
     assert.match(result.stderr, /function 'onlyHere' is not declared/)
     assert.match(result.stderr, /api\.lt:6:/)
+})
+
+test('two executables share a library without sharing runtime state', () => {
+    const directory = writeModules('two-projects', {
+        'first/main.lt': `import { increment, Value } from "../shared library/общая.lt"
+Value value = {}
+print(increment())
+print(value.number)
+`,
+        'second/main.lt': `import { increment, Value } from "../shared library/общая.lt"
+Value value = { number: 7 }
+print(increment())
+print(increment())
+print(value.number)
+`,
+        'shared library/общая.lt': `int count = 40
+print("library")
+
+export class Value {
+    int number = 42
+}
+
+export fn increment(): int {
+    count += 1
+    return count
+}
+`
+    })
+    executeProject(path.join(directory, 'first/main.lt'), 'library\n41\n42\n')
+    executeProject(path.join(directory, 'second/main.lt'), 'library\n41\n42\n7\n')
+})
+
+test('diamond imports initialize once in dependency and import order', () => {
+    const directory = writeModules('execution-diamond', {
+        'main.lt': `print("main")
+import { read as left } from "./left.lt"
+import { read as right } from "./right.lt"
+import { increment as direct } from "./sub/../shared.lt"
+import { increment as again } from "./shared.lt"
+print(left())
+print(right())
+print(direct())
+print(again())
+`,
+        'left.lt': `import { increment } from "./shared.lt"
+int value = increment()
+print("left")
+
+export fn read(): int {
+    return value
+}
+`,
+        'right.lt': `import { increment } from "./shared.lt"
+int value = increment()
+print("right")
+
+export fn read(): int {
+    return value
+}
+`,
+        'shared.lt': `int count = 0
+print("shared")
+
+export fn increment(): int {
+    count++
+    return count
+}
+`,
+        'sub/empty.lt': ''
+    })
+    executeProject(path.join(directory, 'main.lt'), 'shared\nleft\nright\nmain\n1\n2\n3\n4\n')
+    if (process.platform !== 'win32') {
+        fs.symlinkSync(path.join(directory, 'shared.lt'), path.join(directory, 'alias.lt'))
+        const main = path.join(directory, 'main.lt')
+        fs.appendFileSync(main, '\nimport { increment as linked } from "./alias.lt"\nprint(linked())\n')
+        executeProject(main, 'shared\nleft\nright\nmain\n1\n2\n3\n4\n5\n')
+    }
+})
+
+test('private functions, globals, class methods and defaults have distinct LLVM symbols', () => {
+    const directory = writeModules('private-execution', {
+        'main.lt': `import { Value as Left, make as makeLeft, bump as bumpLeft } from "./left.lt"
+import { Value as Right, make as makeRight, bump as bumpRight } from "./right.lt"
+
+int value = 99
+Left first = makeLeft()
+Right second = makeRight()
+print(first.read())
+print(second.read())
+bumpLeft()
+bumpRight()
+print(makeLeft().read())
+print(makeRight().read())
+print(value)
+`,
+        'left.lt': `int value = 10
+
+fn helper(): int {
+    return value
+}
+
+export fn bump() {
+    value += 1
+}
+
+export class Value {
+    int number = helper()
+
+    fn read(): int {
+        return this.number
+    }
+}
+
+export fn make(): Value {
+    return {}
+}
+`,
+        'right.lt': `string value = "ri" + "ght"
+
+fn helper(): string {
+    return value
+}
+
+export fn bump() {
+    value += "!"
+}
+
+export class Value {
+    string text = helper()
+
+    fn read(): string {
+        return this.text
+    }
+}
+
+export fn make(): Value {
+    return {}
+}
+`
+    })
+    const entry = path.join(directory, 'main.lt')
+    executeProject(entry, '10\nright\n11\nright!\n99\n')
+    const debug = run(['run', '--debug', entry])
+    assert.equal(debug.status, 0, debug.stderr)
+    const ir = debug.stdout.split('###### GENERATED IR:\n')[1].split('###### RUNNING')[0]
+    for (const id of [1, 2]) {
+        assert.match(ir, new RegExp(`define internal .*@"?\\$lotus\\.${id}\\.fn\\.helper`))
+        assert.match(ir, new RegExp(`@"?\\$lotus\\.${id}\\.global\\.value"? = internal global`))
+    }
+})
+
+test('objects and arrays stay alive across dependency initialization and module calls', () => {
+    const directory = writeModules('module-lifetimes', {
+        'main.lt': `import { Holder, shared, replace, read } from "./outer.lt"
+import { Item } from "./inner.lt"
+
+Holder saved = shared()
+Item before = saved.item
+string[] words = read()
+replace()
+print(before.text)
+print(saved.item.text)
+print(words[0])
+print(shared().item.text)
+`,
+        'outer.lt': `import { Item, make } from "./inner.lt"
+
+export class Holder {
+    Item item = make()
+}
+
+Holder current = {}
+string[] words = ["ar" + "ray"]
+
+export fn shared(): Holder {
+    return current
+}
+
+export fn replace() {
+    current = { item: { text: "new" } }
+    words = ["other"]
+}
+
+export fn read(): string[] {
+    return words
+}
+`,
+        'inner.lt': `string value = "ol" + "d"
+
+export class Item {
+    string text = valueText()
+}
+
+fn valueText(): string {
+    return value
+}
+
+export fn make(): Item {
+    return {}
+}
+`
+    })
+    executeProject(path.join(directory, 'main.lt'), 'old\nold\narray\nnew\n')
+})
+
+test('all commands report syntax and type errors in dependencies without executing entry code', () => {
+    for (const [name, text, message, line] of [
+        ['syntax', 'export fn value(): int {\n    return\n', /Expected/, 3],
+        ['type', 'export fn value(): int {\n    return "wrong"\n}\n', /return/, 2],
+        ['lexer', '&\n', /symbol|operator/, 1]
+    ]) {
+        const result = checkModules(`project-error-${name}`, {
+            'main.lt': 'print("must not execute")\nimport { value } from "./api.lt"\n',
+            'api.lt': text
+        })
+        assert.equal(result.status, 1)
+        assert.match(result.stderr, message)
+        assert.ok(result.stderr.includes(`api.lt:${line}:`), result.stderr)
+    }
+})
+
+test('source files keep independent class definitions and diagnostic excerpts as the graph grows', () => {
+    const files = {'main.lt': ''}
+    for (let i = 0; i < 22; i++) {
+        files['main.lt'] += `import { read as read${i} } from "./source${i}.lt"\n`
+        const field = i % 2 ? 'string value = "second"' : 'int value = 1'
+        const increment = i % 2 ? 'item.value += "!"' : 'item.value += 2'
+        files[`source${i}.lt`] = `class Shared {
+    ${field}
+}
+
+export fn read(): int {
+    Shared item = {}
+    ${increment}
+    return ${i}
+}
+`
+    }
+    files['main.lt'] += '\nprint(read0())\nprint(read21())\n'
+    const directory = writeModules('source-contexts', files)
+    const entry = path.join(directory, 'main.lt')
+    checkModuleGraph(entry, 23)
+    executeProject(entry, '0\n21\n')
+
+    for (const [index, marker] of [[0, 'first source type error'], [21, 'last source type error']]) {
+        const file = path.join(directory, `source${index}.lt`)
+        fs.writeFileSync(file, `// Diagnostic must retain this source after loading all modules\nint wrong = "${marker}"\n\n${files[`source${index}.lt`]}`)
+        for (const command of ['check', 'run', 'build']) {
+            const result = run([command, entry])
+            assert.equal(result.status, 1, result.stderr)
+            assert.equal(result.stdout, '')
+            assert.ok(result.stderr.includes(`${file}:2:13`), result.stderr)
+            assert.ok(result.stderr.includes(`2 | int wrong = "${marker}"`), result.stderr)
+            assert.match(result.stderr, /cannot assign string to int/)
+            assert.ok(!result.stderr.includes('string value = "second"'), result.stderr)
+        }
+        fs.writeFileSync(file, files[`source${index}.lt`])
+    }
 })

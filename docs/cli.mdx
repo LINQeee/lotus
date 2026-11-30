@@ -58,3 +58,7 @@ Installed Lotus uses `lib/lotus` inside its installation directory; a source bui
 A subsequent build replaces the output. On macOS/Linux, native library directories are recorded in the binary; keep those libraries at their installed paths. On Windows, `build` copies registered runtime DLLs beside the executable; keep them together. Dependencies of custom DLLs must also remain available.
 
 Build on the target OS and architecture; cross-compilation is unsupported. Generated executables do not bundle LLVM or the toolchain.
+
+## Multi-file projects
+
+Pass the entry `.lt` file to `check`, `run` or `build`. Each command loads and checks its complete import graph. JIT and AOT initialize dependencies once before their importers; `build` writes one executable beside the entry file. Relative imports resolve from the importing file, independently of the working directory. See [Modules and exports](/language/modules).

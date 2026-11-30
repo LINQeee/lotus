@@ -24,15 +24,23 @@ Value value = {}
 int answer = doubleValue(value.number)
 ```
 
-Check the complete project from its entry file:
+Use the entry file for checking, running or building the complete project:
 
 ```sh
 lotus check main.lt
+lotus run main.lt
+lotus build main.lt
 ```
 
-<Note>
-Multi-file projects currently support `check`. `run` and `build` report `Module execution is not implemented yet` after checking the graph. Loading and checking never execute top-level code. A single file can use `export` with all three commands.
-</Note>
+`check` never executes the project. `run` executes it through JIT; `build` creates one executable beside the entry file without running it. Imported files do not produce separate executables.
+
+## Initialization
+
+Before executing a file, Lotus executes its dependencies in import order, recursively. Each canonical file runs once, even when several modules import it. All dependencies run before any statement in the importing file, regardless of where its import statements appear.
+
+Within a file, top-level statements and variable initializers run in source order. Functions and class declarations have no immediate runtime effect. A shared library gets independent global state in each separately launched program.
+
+Global strings, arrays and objects stay alive until the program finishes normally. Globals are released in reverse initialization order; values shared across modules keep the usual reference-counting rules. A fatal runtime error terminates the process rather than unwinding module initializers.
 
 ## Names and visibility
 

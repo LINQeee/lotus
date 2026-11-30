@@ -23,6 +23,7 @@ typedef struct {
 } ModuleSymbol;
 
 struct SourceFile {
+    size_t moduleId;
     char *path;
     const char *text;
     LLVMMemoryBufferRef buffer;

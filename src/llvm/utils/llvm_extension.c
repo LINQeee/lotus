@@ -1,5 +1,3 @@
-#include "../generator/expression/objects.h"
-#include "../generator/expression/native_caller.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <llvm-c/Analysis.h>
@@ -7,16 +5,21 @@
 #include <llvm-c/TargetMachine.h>
 #include <llvm-c/Transforms/PassBuilder.h>
 #include <string.h>
+#include <llvm-c/Error.h>
+#include <llvm-c/Target.h>
+#include <llvm-c/Types.h>
+#include <stdbool.h>
 
+#include "../generator/expression/objects.h"
+#include "../generator/expression/native_caller.h"
 #include "../llvm.h"
 #include "../var_manager.h"
 #include "../generator/generator.h"
 #include "llvm_extension.h"
 #include "../generator/expression/functions.h"
-#include <llvm-c/Error.h>
-#include <llvm-c/Target.h>
-#include <llvm-c/Types.h>
 #include "../../parser/parser.h"
+#include "../../source.h"
+#include "../../utils/cutils.h"
 
 void LLVMMoveBuilderToEnd(const LLVMBasicBlockRef block) {
     LLVMPositionBuilderAtEnd(cg->builder, block);
@@ -38,25 +41,62 @@ LLVMValueRef createEntryAlloca(LLVMTypeRef type, const char *name) {
     return LLVMBuildAlloca(cg->allocaBuilder, type, name);
 }
 
-void createMainFunctionAndGenerateCode(const ProgramNode *program) {
+char *llvmSymbolName(const SourceFile *source, const char *kind, const char *name) {
+    size_t length = snprintf(NULL, 0, "$lotus.%zu.%s.%s", source->moduleId, kind, name) + 1;
+    char *symbol = mallocSafe(length);
+    snprintf(symbol, length, "$lotus.%zu.%s.%s", source->moduleId, kind, name);
+    return symbol;
+}
+
+static void orderModules(SourceFile *file, bool *visited, SourceFile **order, size_t *count) {
+    if (visited[file->moduleId]) return;
+    visited[file->moduleId] = true;
+    for (size_t i = 0; i < file->importCount; i++) orderModules(file->imports[i]->module, visited, order, count);
+    order[(*count)++] = file;
+}
+
+void createMainFunctionAndGenerateCode(const CompilationContext *compilation) {
+    bool *visited = mallocSafe(compilation->count * sizeof(bool));
+    memset(visited, 0, compilation->count * sizeof(bool));
+    SourceFile **order = mallocSafe(compilation->count * sizeof(SourceFile *));
+    size_t count = 0;
+    orderModules(compilation->files[0], visited, order, &count);
+    free(visited);
+
     prepareMemoryCodegen();
-    prepareObjectCodegen();
-    collectFunctions((const Node *)program);
+    prepareObjectCodegen(compilation);
+    for (size_t i = 0; i < count; i++) collectFunctions((Node *)order[i]->program);
 
     LLVMTypeRef returnType = LLVMInt32TypeInContext(cg->context);
     LLVMTypeRef functionType = LLVMFunctionType(returnType, NULL, 0, 0);
     LLVMValueRef mainFunction = LLVMAddFunction(cg->module, "main", functionType);
     cg->currentFn = mainFunction;
-    cg->mainFunction = cg->currentFn;
+    cg->mainFunction = mainFunction;
     LLVMBasicBlockRef entry = LLVMAppendBlock("entry");
     LLVMMoveBuilderToEnd(entry);
 
-    for (size_t i = 0; i < program->count; i++) {
-        if (program->statements[i]->type != NODE_FUNCTION) generateNode(program->statements[i]);
-        if (LLVMGetBasicBlockTerminator(cg->currentBlock)) break;
+    // Reserve all global storage before generating calls or function bodies
+    for (size_t i = 0; i < count; i++) {
+        cg->source = order[i];
+        ProgramNode *program = order[i]->program;
+        for (size_t j = 0; j < program->count; j++)
+            if (program->statements[j]->type == NODE_DECLARATION)
+                createGlobal((DeclarationNode *)program->statements[j]);
     }
-    for (size_t i = 0; i < program->count; i++)
-        if (program->statements[i]->type == NODE_FUNCTION) generateFunction((FunctionNode *)program->statements[i]);
+    for (size_t i = 0; i < count; i++) {
+        cg->source = order[i];
+        ProgramNode *program = order[i]->program;
+        for (size_t j = 0; j < program->count; j++) {
+            if (LLVMGetBasicBlockTerminator(cg->currentBlock)) break;
+            if (program->statements[j]->type != NODE_FUNCTION) generateNode(program->statements[j]);
+        }
+    }
+    for (size_t i = 0; i < count; i++) {
+        ProgramNode *program = order[i]->program;
+        for (size_t j = 0; j < program->count; j++)
+            if (program->statements[j]->type == NODE_FUNCTION) generateFunction((FunctionNode *)program->statements[j]);
+    }
+    free(order);
 
     if (!LLVMGetBasicBlockTerminator(cg->currentBlock)) {
         releaseVariables(0);

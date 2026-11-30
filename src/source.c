@@ -6,6 +6,7 @@
 #include <stdbool.h>
 #ifdef _WIN32
 #include <windows.h>
+#include <wchar.h>
 #endif
 #include <string.h>
 #include <llvm-c/Core.h>
@@ -31,6 +32,22 @@ static char *canonicalPath(const char *path, SourceLocation location) {
     if (!length) pathError(path, location);
     wchar_t *wide = mallocSafe(length * sizeof(wchar_t));
     if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, wide, length)) pathError(path, location);
+    if (!wcsncmp(wide, L"\\\\?\\UNC\\", 8)) {
+        memmove(wide + 2, wide + 8, (wcslen(wide + 8) + 1) * sizeof(wchar_t));
+        wide[0] = wide[1] = L'\\';
+    } else if (!wcsncmp(wide, L"\\\\?\\", 4)) memmove(wide, wide + 4, (wcslen(wide + 4) + 1) * sizeof(wchar_t));
+    // Normalize separators and dot segments before using the extended path namespace
+    DWORD fullLength = GetFullPathNameW(wide, 0, NULL, NULL);
+    if (!fullLength) pathError(path, location);
+    wchar_t *full = mallocSafe(fullLength * sizeof(wchar_t));
+    DWORD fullWritten = GetFullPathNameW(wide, fullLength, full, NULL);
+    if (!fullWritten || fullWritten >= fullLength) pathError(path, location);
+    free(wide);
+    bool unc = full[0] == L'\\' && full[1] == L'\\';
+    wide = mallocSafe((fullLength + 6) * sizeof(wchar_t));
+    wcscpy(wide, unc ? L"\\\\?\\UNC\\" : L"\\\\?\\");
+    wcscat(wide, full + (unc ? 2 : 0));
+    free(full);
     HANDLE file = CreateFileW(wide, 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING,
                               FILE_FLAG_BACKUP_SEMANTICS, NULL);
     if (file == INVALID_HANDLE_VALUE) pathError(path, location);
@@ -46,6 +63,11 @@ static char *canonicalPath(const char *path, SourceLocation location) {
     char *result = mallocSafe(length);
     if (!WideCharToMultiByte(CP_UTF8, 0, wide, -1, result, length, NULL, NULL)) pathError(path, location);
     free(wide);
+    // Keep ordinary absolute paths for diagnostics and subsequent relative imports
+    if (!strncmp(result, "\\\\?\\UNC\\", 8)) {
+        memmove(result + 2, result + 8, strlen(result + 8) + 1);
+        result[0] = result[1] = '\\';
+    } else if (!strncmp(result, "\\\\?\\", 4)) memmove(result, result + 4, strlen(result + 4) + 1);
     return result;
 #else
     char *result = realpath(path, NULL);
@@ -68,7 +90,7 @@ static SourceFile *loadSource(CompilationContext *context, const char *path, Sou
         }
     }
     SourceFile *file = mallocSafe(sizeof(SourceFile));
-    *file = (SourceFile){.path = resolved};
+    *file = (SourceFile){.moduleId = context->count, .path = resolved};
     char *error = NULL;
     if (LLVMCreateMemoryBufferWithContentsOfFile(resolved, &file->buffer, &error)) {
         if (location.source) diagnosticError(location, "Cannot import '%s': %s", path, error);

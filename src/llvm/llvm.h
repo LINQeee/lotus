@@ -1,12 +1,14 @@
 #ifndef LLVM_H
 #define LLVM_H
 #include <stdbool.h>
+#include <llvm-c/Types.h>
 
 #include "../parser/parser.h"
+#include "../source.h"
 #include "generator/expression/functions.h"
 #include "generator/expression/native_functions.h"
 #include "var_manager.h"
-#include <llvm-c/Types.h>
+#include "source_location.h"
 
 typedef struct {
     LLVMBasicBlockRef continueBlock;
@@ -22,6 +24,7 @@ typedef struct {
     LLVMBasicBlockRef currentAllocaBlock;
     LLVMBasicBlockRef currentBlock;
 
+    SourceFile *source;
     LLVMValueRef currentFn;
     const Node *functionBody;
 
@@ -56,7 +59,7 @@ typedef struct {
 
 extern Codegen *cg;
 
-int codegenProgram(const ProgramNode *program, bool debug, const char *irPath, const char *outputBuildPath);
+int codegenProject(const CompilationContext *compilation, bool debug, const char *irPath, const char *outputBuildPath);
 
 void initCodegen();
 void freeCodegenTables();

@@ -124,4 +124,6 @@ node --test scripts/test-cli.mjs
 
 Build first, or run the language suite. `LOTUS_COMPILER` selects another CLI executable. Both suites run in the Git hooks.
 
-Frontend tests reuse the compiler's CMake build when available. When testing an installed executable, they configure a temporary build with Ninja; CMake, Ninja and the LLVM development toolchain must be available. `CMAKE` overrides the command in `lotus-scripts-config.json`. The temporary build does not rebuild or replace the runtime.
+CLI tests exercise source isolation, diagnostics and module graphs through the compiler executable. They do not configure or build a separate frontend harness. Testing an installed compiler does not require CMake, Ninja or LLVM development headers; AOT and native-library tests still require a C compiler and linker.
+
+The CLI suite creates temporary multi-file projects and exercises `check`, JIT and AOT. It covers shared libraries, dependency order, repeated imports, private name isolation, class identity and diagnostics in dependencies.

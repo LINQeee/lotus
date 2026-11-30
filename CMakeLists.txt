@@ -101,28 +101,3 @@ set_target_properties(compiler PROPERTIES OUTPUT_NAME lotus)
 set(LOTUS_RUNTIME_DIR "${CMAKE_SOURCE_DIR}/libs" CACHE PATH "Default native library directory")
 target_compile_definitions(compiler PRIVATE LOTUS_RUNTIME_DIR="${LOTUS_RUNTIME_DIR}")
 install(TARGETS compiler RUNTIME DESTINATION bin)
-
-# Built explicitly by the CLI regression tests; no runtime or codegen is needed
-add_executable(source_context_test EXCLUDE_FROM_ALL
-        tests/frontend/source_context.c
-        src/source.c
-        src/lexer/lexer.c
-        src/parser/parser.c
-        src/parser/parser_utils.c
-        src/parser/parser_expressions.c
-        src/parser/parser_statements.c
-        src/parser/objects.c
-        src/type_checker/diagnostics.c
-        src/type_checker/type_checker.c
-        src/type_checker/type_rules.c
-        src/type_checker/type_scope.c
-        src/llvm/lotus_utils.c
-        src/utils/cutils.c
-)
-target_include_directories(source_context_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
-if(TARGET LLVM)
-    target_link_libraries(source_context_test PRIVATE LLVM)
-else()
-    target_link_libraries(source_context_test PRIVATE ${LLVM_LIBS})
-    set_target_properties(source_context_test PROPERTIES LINKER_LANGUAGE CXX)
-endif()

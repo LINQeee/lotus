@@ -29,7 +29,6 @@ void typeCheckerDestroy(TypeChecker *checker);
 void typeCheckerAddNativeFunction(const char *name, Type *returnType, Type *const *parameterTypes,
                                   size_t parameterCount, bool variadic);
 
-void typeCheckerCheckProgram(TypeChecker *checker, const ProgramNode *program);
 void typeCheckerCheckCompilation(const CompilationContext *context);
 
 #endif

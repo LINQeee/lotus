@@ -277,20 +277,12 @@ static void generateDeclaration(const DeclarationNode *node) {
         local ? generateObject((const ObjectNode *)node->value, true) : generateExpression(node->value);
     LLVMTypeRef type = convertType(node->base.dataType);
 
-    if (cg->currentFn == cg->mainFunction) {
-        // TODO: do null pre initialization  only for non-literal types
-        LLVMValueRef storage = LLVMAddGlobal(cg->module, type, node->target->name);
-        LLVMSetInitializer(storage, LLVMConstNull(type));
-
-        createVar(node->target->name, storage, node->base.dataType);
-
-        LLVMBuildStore(cg->builder, value, storage);
-    } else {
-        LLVMValueRef storage = createEntryAlloca(type, node->target->name);
-        LLVMBuildStore(cg->builder, value, storage);
-
+    LLVMValueRef storage = getGlobalStorage(node);
+    if (!storage) {
+        storage = createEntryAlloca(type, node->target->name);
         createVar(node->target->name, storage, node->base.dataType);
     }
+    LLVMBuildStore(cg->builder, value, storage);
 }
 
 static void generateAssignment(const AssignmentNode *node) {
@@ -307,6 +299,7 @@ static void generateProgram(ProgramNode *node) {
 
 void generateStatement(const Node *node) {
     switch (node->type) {
+        case NODE_IMPORT:
         case NODE_CLASS: break; // Class declarations have no runtime action
         case NODE_DECLARATION: generateDeclaration((DeclarationNode *)node); break;
         case NODE_ASSIGN: generateAssignment((AssignmentNode *)node); break;

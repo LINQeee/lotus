@@ -1,9 +1,4 @@
 #include <stdlib.h>
-#include "llvm.h"
-#include "../source.h"
-#include "../parser/objects.h"
-#include "executable.h"
-
 #include <llvm-c/Core.h>
 #include <llvm-c/ExecutionEngine.h>
 #include <time.h>
@@ -11,11 +6,14 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <llvm-c/Target.h>
+#include <llvm-c/Types.h>
 
+#include "llvm.h"
+#include "../source.h"
+#include "generator/expression/objects.h"
+#include "executable.h"
 #include "utils/llvm_extension.h"
 #include "../utils/cutils.h"
-#include "../parser/parser.h"
-#include <llvm-c/Types.h>
 
 Codegen *cg;
 
@@ -41,10 +39,8 @@ void initCodegen() {
     LLVMStructSetBody(cg->stringType, fields, 3, false);
 }
 
-int codegenProgram(const ProgramNode *program, bool debug, const char *irPath, const char *outputBuildPath) {
-    classes = program->base.location.source->classes;
-    classCount = program->base.location.source->classCount;
-    createMainFunctionAndGenerateCode(program);
+int codegenProject(const CompilationContext *compilation, bool debug, const char *irPath, const char *outputBuildPath) {
+    createMainFunctionAndGenerateCode(compilation);
     verifyCode();
     LLVMLinkInMCJIT();
     LLVMInitializeNativeTarget();
@@ -93,6 +89,7 @@ int codegenProgram(const ProgramNode *program, bool debug, const char *irPath, c
 }
 
 void freeCodegenTables() {
+    freeObjectCodegen();
     for (int i = 0; i < cg->functionCount; i++) free(cg->functions[i].args);
     for (int i = 0; i < cg->nativeCount; i++) {
         free(cg->natives[i].name);

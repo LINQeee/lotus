@@ -6,7 +6,7 @@
 #include "../../../parser/parser.h"
 
 typedef struct {
-    const char *name;
+    const FunctionNode *declaration;
     int argc;
     Type **args;
     Type *returnType;
@@ -18,7 +18,7 @@ void collectFunctions(const Node *node);
 
 LLVMValueRef generateCall(const CallNode *node);
 
-LLVMUserFunction *findFunction(const char *name);
+LLVMUserFunction *findFunction(const FunctionNode *declaration);
 
 void generateFunction(const FunctionNode *node);
 #endif

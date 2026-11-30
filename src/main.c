@@ -4,15 +4,12 @@
 #include <stdbool.h>
 
 #include "source.h"
-#include "type_checker/diagnostics.h"
 #include "native_loader/native_loader.h"
-#include "parser/parser.h"
 #include "type_checker/type_checker.h"
 #include "utils/utils.h"
 #include "utils/cutils.h"
 #include "llvm/llvm.h"
 #include "cli/project.h"
-#include "source_location.h"
 
 #ifdef _WIN32
 #define EXECUTABLE_SUFFIX ".exe"
@@ -88,20 +85,21 @@ int main(int argc, char **argv) {
         return options.help ? 0 : 1;
     }
     CompilationContext compilation = {0};
-    SourceFile *source = compilationLoadModule(&compilation, options.file);
-    ProgramNode *program = source->program;
+    compilationLoadModule(&compilation, options.file);
     initCodegen();
     loadNativeLibraries(options.libs ? options.libs : LOTUS_RUNTIME_DIR);
     typeCheckerCheckCompilation(&compilation);
-    if (!options.check && source->importCount)
-        diagnosticError(source->imports[0]->base.location, "Module execution is not implemented yet");
-    if (options.debug) printAST(program);
+    if (options.debug)
+        for (size_t i = 0; i < compilation.count; i++) {
+            printf("\n###### AST: %s\n", compilation.files[i]->path);
+            printAST(compilation.files[i]->program);
+        }
     char *outputBuildPath = NULL;
     if (options.build) {
         outputBuildPath = mallocSafe(strlen(options.file) + sizeof(EXECUTABLE_SUFFIX));
         sprintf(outputBuildPath, "%s%s", options.file, EXECUTABLE_SUFFIX);
     }
-    int result = options.check ? 0 : codegenProgram(program, options.debug, options.irPath, outputBuildPath);
+    int result = options.check ? 0 : codegenProject(&compilation, options.debug, options.irPath, outputBuildPath);
     freeCodegenTables();
     free(outputBuildPath);
     compilationDestroy(&compilation);

@@ -2,7 +2,6 @@
 
 #include <llvm-c/Core.h>
 #include <stdlib.h>
-#include <stdio.h>
 #include <string.h>
 #include <stdbool.h>
 #include <llvm-c/Types.h>
@@ -17,6 +16,7 @@
 #include "../../../parser/objects.h"
 #include "../../../parser/parser.h"
 #include "../../types.h"
+#include "source.h"
 
 typedef struct {
     ClassNode *type;
@@ -25,10 +25,11 @@ typedef struct {
     LLVMValueRef release;
 } ObjectCodegen;
 static ObjectCodegen *objects;
+static size_t objectCount;
 static LLVMTypeRef lifetimeType;
 
 static ObjectCodegen *findObjectCodegen(Type *type) {
-    for (size_t i = 0; i < classCount; i++)
+    for (size_t i = 0; i < objectCount; i++)
         if (objects[i].type == type->classNode) return &objects[i];
     exitWithError("Object type was not prepared: %s", typeName(type));
 }
@@ -39,32 +40,43 @@ void retainObject(Type *type, LLVMValueRef value) {
 void releaseObject(Type *type, LLVMValueRef value) {
     LLVMBuildCall2(cg->builder, lifetimeType, findObjectCodegen(type)->release, &value, 1, "");
 }
-void prepareObjectCodegen() {
-    objects = mallocSafe((classCount ? classCount : 1) * sizeof(ObjectCodegen));
+void freeObjectCodegen() {
+    free(objects);
+    objects = NULL;
+    objectCount = 0;
+}
+
+void prepareObjectCodegen(const CompilationContext *compilation) {
+    for (size_t i = 0; i < compilation->count; i++) objectCount += compilation->files[i]->classCount;
+    objects = mallocSafe((objectCount ? objectCount : 1) * sizeof(ObjectCodegen));
+    size_t index = 0;
+    for (size_t i = 0; i < compilation->count; i++)
+        for (size_t j = 0; j < compilation->files[i]->classCount; j++)
+            objects[index++].type = compilation->files[i]->classes[j];
     LLVMTypeRef pointer = LLVMPointerType(cg->i8Type, 0);
     lifetimeType = LLVMFunctionType(cg->voidType, &pointer, 1, false);
-    for (size_t i = 0; i < classCount; i++) {
-        ClassNode *type = classes[i];
+    for (size_t i = 0; i < objectCount; i++) {
+        ClassNode *type = objects[i].type;
         ObjectCodegen *object = &objects[i];
-        object->type = type;
-        object->layout = LLVMStructCreateNamed(cg->context, type->name);
+        char *name = llvmSymbolName(type->base.location.source, "class", type->name);
+        object->layout = LLVMStructCreateNamed(cg->context, name);
+        free(name);
         LLVMTypeRef *fields = mallocSafe((type->fieldCount + 1) * sizeof(LLVMTypeRef));
         fields[0] = cg->i64Type;
         for (size_t j = 0; j < type->fieldCount; j++) fields[j + 1] = convertType(type->fields[j].type);
         LLVMStructSetBody(object->layout, fields, type->fieldCount + 1, false);
         free(fields);
-        size_t length = snprintf(NULL, 0, "$object.release.%zu", i) + 1;
-        char *name = mallocSafe(length);
-        snprintf(name, length, "$object.retain.%zu", i);
+        name = llvmSymbolName(type->base.location.source, "retain", type->name);
         object->retain = LLVMAddFunction(cg->module, name, lifetimeType);
         LLVMSetLinkage(object->retain, LLVMInternalLinkage);
-        snprintf(name, length, "$object.release.%zu", i);
+        free(name);
+        name = llvmSymbolName(type->base.location.source, "release", type->name);
         object->release = LLVMAddFunction(cg->module, name, lifetimeType);
         LLVMSetLinkage(object->release, LLVMInternalLinkage);
         free(name);
     }
-    for (size_t i = 0; i < classCount; i++) {
-        ClassNode *type = classes[i];
+    for (size_t i = 0; i < objectCount; i++) {
+        ClassNode *type = objects[i].type;
         ObjectCodegen *object = &objects[i];
         for (int release = 0; release < 2; release++) {
             LLVMValueRef fn = release ? object->release : object->retain;
@@ -232,7 +244,7 @@ LLVMValueRef generateObject(const ObjectNode *node, bool local) {
     for (size_t i = 0; i < node->count; i++) values[node->indices[i]] = generateExpression(node->values[i]);
     for (size_t i = 0; i < type->fieldCount; i++) {
         if (values[i]) continue;
-        LLVMUserFunction *fn = findFunction(type->fields[i].initializer->name);
+        LLVMUserFunction *fn = findFunction(type->fields[i].initializer);
         values[i] = LLVMBuildCall2(cg->builder, fn->fnType, fn->llvmFunction, NULL, 0, "default.value");
     }
     LLVMValueRef value;

@@ -3,9 +3,11 @@
 #include <llvm-c/Types.h>
 #include <llvm-c/TargetMachine.h>
 
-#include "../../parser/parser.h"
+#include "../../source.h"
+#include "source_location.h"
 
-void createMainFunctionAndGenerateCode(const ProgramNode *program);
+char *llvmSymbolName(const SourceFile *source, const char *kind, const char *name);
+void createMainFunctionAndGenerateCode(const CompilationContext *compilation);
 
 void optimizeCode();
 LLVMTargetMachineRef getTargetMachine();

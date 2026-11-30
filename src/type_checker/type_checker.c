@@ -735,11 +735,6 @@ static void checkProgram(TypeChecker *checker, const ProgramNode *program) {
             checkFunction(checker, (FunctionNode *)program->statements[i]);
 }
 
-void typeCheckerCheckProgram(TypeChecker *checker, const ProgramNode *program) {
-    collectFunctions(checker, program);
-    checkProgram(checker, program);
-}
-
 void typeCheckerCheckCompilation(const CompilationContext *context) {
     TypeChecker **checkers = mallocSafe(context->count * sizeof(TypeChecker *));
     for (size_t i = 0; i < context->count; i++) {
