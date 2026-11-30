@@ -826,7 +826,7 @@ export fn make(): Value {
     executeProject(entry, '10\nright\n11\nright!\n99\n')
     const debug = run(['run', '--debug', entry])
     assert.equal(debug.status, 0, debug.stderr)
-    const ir = debug.stdout.split('###### GENERATED IR:\n')[1].split('###### RUNNING')[0]
+    const ir = debug.stdout.split(/###### GENERATED IR:\r?\n/)[1].split('###### RUNNING')[0]
     for (const id of [1, 2]) {
         assert.match(ir, new RegExp(`define internal .*@"?\\$lotus\\.${id}\\.fn\\.helper`))
         assert.match(ir, new RegExp(`@"?\\$lotus\\.${id}\\.global\\.value"? = internal global`))
