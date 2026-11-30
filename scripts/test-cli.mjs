@@ -328,11 +328,20 @@ let frontendHarness
 const buildFrontendHarness = () => {
     if (frontendHarness) return frontendHarness
     const config = JSON.parse(fs.readFileSync(path.join(root, 'lotus-scripts-config.json'), 'utf8'))
-    const buildDirectory = path.dirname(compiler)
-    const built = spawnSync(process.env.CMAKE ?? config.cmake ?? 'cmake', [
+    const cmake = process.env.CMAKE ?? config.cmake ?? 'cmake'
+    let buildDirectory = path.dirname(compiler)
+    if (!fs.existsSync(path.join(buildDirectory, 'CMakeCache.txt'))) {
+        buildDirectory = path.join(temp, 'frontend-build')
+        const configured = spawnSync(cmake, [
+            '-S', root, '-B', buildDirectory, '-G', 'Ninja', '-DLOTUS_BUILD_CORE=OFF',
+            '-DCMAKE_BUILD_TYPE=Debug'
+        ], {encoding: 'utf8'})
+        assert.equal(configured.status, 0, configured.error?.message || configured.stderr || configured.stdout)
+    }
+    const built = spawnSync(cmake, [
         '--build', buildDirectory, '--target', 'source_context_test'
     ], {encoding: 'utf8'})
-    assert.equal(built.status, 0, built.stderr || built.stdout)
+    assert.equal(built.status, 0, built.error?.message || built.stderr || built.stdout)
     frontendHarness = path.join(buildDirectory, `source_context_test${process.platform === 'win32' ? '.exe' : ''}`)
     return frontendHarness
 }
