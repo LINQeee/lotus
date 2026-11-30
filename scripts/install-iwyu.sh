@@ -19,11 +19,17 @@ fi
 
 mkdir -p .tools/downloads .tools/src
 archive="$root/.tools/downloads/iwyu-$version.tar.gz"
-if [[ ! -f "$archive" ]]; then
+verifyArchive() {
+    printf '%s  %s\n' 5247c0c9a59df9d14e8aa7408ffec4134c6a4aef12f590929111fbfeac930a08 "$1" | shasum -a 256 --check
+}
+if [[ ! -f "$archive" ]] || ! verifyArchive "$archive"; then
+    download=$(mktemp "$archive.XXXXXX")
+    trap 'rm -f "$download"' EXIT
     curl --fail --location --show-error \
-        "https://include-what-you-use.org/downloads/include-what-you-use-$version.src.tar.gz" --output "$archive"
+        "https://include-what-you-use.org/downloads/include-what-you-use-$version.src.tar.gz" --output "$download"
+    verifyArchive "$download"
+    mv "$download" "$archive"
 fi
-printf '%s  %s\n' 5247c0c9a59df9d14e8aa7408ffec4134c6a4aef12f590929111fbfeac930a08 "$archive" | shasum -a 256 --check
 tar -xzf "$archive" -C .tools/src
 "$cmake" -S .tools/src/include-what-you-use -B .tools/iwyu-build -G 'Unix Makefiles' \
     -DCMAKE_PREFIX_PATH="$("$llvmConfig" --prefix)" -DCMAKE_BUILD_TYPE=Release \

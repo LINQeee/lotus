@@ -17,6 +17,6 @@ if [[ -z "$hooksPath" ]]; then
     done
 fi
 
-chmod +x scripts/*.sh .githooks/pre-commit .githooks/pre-push
+chmod +x .githooks/pre-commit .githooks/pre-push scripts/{style,format,includes}.sh
 git config --local core.hooksPath .githooks
 echo "Enabled local pre-commit and pre-push formatting, include checks and the full Lotus test suite."
