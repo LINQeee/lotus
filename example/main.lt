@@ -1,0 +1,30 @@
+import { Battery } from "./power.lt"
+import { forecast, printForecast } from "./weather.lt"
+
+// Plan a small research station's power supply over six days
+int[] sunlight = [8, 3, 0, 7, 2, 9]
+int[] demand = [4, 6, 10, 3, 7, 4]
+Battery station = {
+    capacity: 12,
+    charge: 5
+}
+
+print("SOLAR STATION")
+print("Starting battery: ", station.charge, "/", station.capacity)
+
+for i in 0..sunlight.length - 1 {
+    int day = i + 1
+    printForecast(day, sunlight[i])
+    int produced = forecast(sunlight[i])
+    station.store(produced)
+    int missing = station.supply(demand[i])
+    print("  Produced: ", produced, " | demand: ", demand[i])
+    print("  Battery: ", station.charge, "/", station.capacity)
+    if missing > 0 {
+        print("  Backup generator: ", missing, " units")
+    } else {
+        print("  All systems powered by solar energy")
+    }
+}
+
+print("Backup energy used: ", station.backup)
