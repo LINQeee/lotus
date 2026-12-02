@@ -23,13 +23,19 @@ Shell scripts read `lotus-scripts-config.json`; the runner reads `lotus-test-con
 ## Verify a change
 
 ```sh
-./scripts/style.sh --write
-node tools/lotus-test/bin/lotus-test.mjs
-node --test scripts/test-cli.mjs
-./scripts/style.sh --check
+node scripts/verify.mjs --feature loops/for
+node scripts/verify.mjs --full
 ```
 
-The runner builds the compiler and runtime. While iterating, select a feature such as `loops/for`; see [testing](/development/tests).
+Use a feature directory or `.lt` file relative to `testsDir` while iterating. The feature run builds the compiler and runtime through the existing runner, then checks the selection in both JIT and AOT. `--full` checks style, runs every language test in both modes, then runs the CLI suite against the configured compiler. It stops at the first failed command and marks later checks as skipped. Neither mode repairs source files.
+
+Both modes require `build: true` in `lotus-test-config.json`. The CLI suite reuses that build. The full run also needs Bash and the contributor tools above; memory tests currently require macOS and Clang. Use the individual [test commands](/development/tests) when you need different modes or existing binaries.
+
+Each invocation prints a short status summary and saves command output under `tests/.results/verify-*/`. `summary.json` records commands, exit codes, timings, platform, Git HEAD and the initial working-tree/submodule status. Language-test logs remain in the runner's configured `resultsDir`; `language.log` links to their run directory. Logs survive failures and are not deleted by the wrapper. Read the failed step's log before opening the full output of other checks.
+
+Exit `0` means all selected checks passed. A failed command keeps its nonzero exit code; a command terminated by a signal or unable to start returns `1`, and argument/configuration errors return `2`. An interrupted run may leave a `running` or `pending` report: it is incomplete, not a pass. These checks exercise the working tree, not an immutable commit; use a separate checkout and build directories for concurrent work.
+
+The repository skill `lotus-verify` selects checks for a change and interprets these reports. Test the wrapper itself with `node --test scripts/test-verify.mjs`.
 
 | Command | Scope |
 | --- | --- |

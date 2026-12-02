@@ -1,0 +1,4 @@
+interface:
+  display_name: "Lotus Verify"
+  short_description: "Verify Lotus changes and retain check logs"
+  default_prompt: "Use $lotus-verify to check this Lotus change and summarize the evidence."

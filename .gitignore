@@ -27,6 +27,7 @@ npm-debug.log*
 *.md
 !README.md
 !/AGENTS.md
+!/.agents/skills/lotus-verify/SKILL.md
 /example/
 
 benchmarks
