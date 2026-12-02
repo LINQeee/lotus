@@ -1,0 +1,4 @@
+interface:
+  display_name: "Lotus Review"
+  short_description: "Review Lotus risks with concise, concrete findings"
+  default_prompt: "Use $lotus-review to review this Lotus change by risk and report concrete findings with concise evidence."
