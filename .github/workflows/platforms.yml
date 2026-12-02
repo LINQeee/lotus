@@ -3,6 +3,116 @@ on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
 jobs:
+  verify-macos:
+    name: macOS · Full verification
+    runs-on: macos-15
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Get source and submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Record checked revision
+        id: revision
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/lotus-ci"
+          checked=$(git rev-parse HEAD)
+          echo "sha=$checked" >> "$GITHUB_OUTPUT"
+          {
+            printf 'Checked commit: %s\nEvent: %s\nRef: %s\n' "$checked" "$GITHUB_EVENT_NAME" "$GITHUB_REF"
+            if [[ -n "$PR_HEAD" ]]; then
+              printf 'PR head: %s\nThe checked commit is the PR merge commit, not the PR head.\n' "$PR_HEAD"
+            fi
+            git submodule status --recursive
+            git status --short
+          } | tee "$RUNNER_TEMP/lotus-ci/revision.log"
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install LLVM and build tools
+        id: toolchain
+        run: |
+          brew install cmake ninja llvm@22 2>&1 | tee "$RUNNER_TEMP/lotus-ci/toolchain.log"
+          llvm=$(brew --prefix llvm@22)
+          echo "$llvm/bin" >> "$GITHUB_PATH"
+          {
+            echo "LLVM_CONFIG=$llvm/bin/llvm-config"
+            echo "LLVM_DIR=$("$llvm/bin/llvm-config" --cmakedir)"
+            echo "CC=$llvm/bin/clang"
+            echo "CXX=$llvm/bin/clang++"
+            echo "CLANG_FORMAT=$llvm/bin/clang-format"
+            echo "SDKROOT=$(xcrun --sdk macosx --show-sdk-path)"
+          } >> "$GITHUB_ENV"
+      - name: Install IWYU and test dependencies
+        id: dependencies
+        run: |
+          bash scripts/install-iwyu.sh 2>&1 | tee "$RUNNER_TEMP/lotus-ci/iwyu-install.log"
+          npm ci --prefix tools/lotus-test 2>&1 | tee "$RUNNER_TEMP/lotus-ci/npm-install.log"
+          {
+            node --version
+            cmake --version
+            "$LLVM_CONFIG" --version
+            "$CC" --version
+            "$CLANG_FORMAT" --version
+            .tools/iwyu/bin/include-what-you-use --version
+          } > "$RUNNER_TEMP/lotus-ci/versions.log" 2>&1
+      - name: Test verification wrapper and language runner
+        id: tooling
+        run: |
+          node --test scripts/test-verify.mjs 2>&1 | tee "$RUNNER_TEMP/lotus-ci/verify-tests.log"
+          npm test --prefix tools/lotus-test 2>&1 | tee "$RUNNER_TEMP/lotus-ci/runner-tests.log"
+      - name: Verify style, language and CLI
+        id: verify
+        run: node scripts/verify.mjs --full 2>&1 | tee "$RUNNER_TEMP/lotus-ci/verify.log"
+      - name: Publish verification summary
+        if: always()
+        env:
+          CHECKED_SHA: ${{ steps.revision.outputs.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          TOOLCHAIN: ${{ steps.toolchain.outcome }}
+          DEPENDENCIES: ${{ steps.dependencies.outcome }}
+          TOOLING: ${{ steps.tooling.outcome }}
+          VERIFY: ${{ steps.verify.outcome }}
+        run: |
+          {
+            echo '### macOS full verification'
+            printf 'Checked commit: `%s`\n\n' "${CHECKED_SHA:-unavailable}"
+            if [[ -n "$PR_HEAD" ]]; then
+              printf 'PR head: `%s`. Checks target the merge commit above.\n\n' "$PR_HEAD"
+            fi
+            echo '| Check | Result |'
+            echo '| :--- | :--- |'
+            printf '| Toolchain | %s |\n| Dependencies | %s |\n| Tooling tests | %s |\n| Full verification | %s |\n' \
+              "$TOOLCHAIN" "$DEPENDENCIES" "$TOOLING" "$VERIFY"
+          } >> "$GITHUB_STEP_SUMMARY"
+          node --input-type=module <<'JS' >> "$GITHUB_STEP_SUMMARY"
+          import fs from 'node:fs'
+          const root = 'tests/.results'
+          const reports = fs.existsSync(root) ? fs.readdirSync(root).filter(name => name.startsWith('verify-')) : []
+          for (const directory of reports) {
+              const file = `${root}/${directory}/summary.json`
+              if (!fs.existsSync(file)) continue
+              const report = JSON.parse(fs.readFileSync(file, 'utf8'))
+              for (const step of report.steps) console.log(`| ${step.name} | ${step.status} |`)
+          }
+          JS
+      - name: Upload verification logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-verification-${{ github.sha }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/lotus-ci/
+            tests/.results/
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 14
   unix:
     name: ${{ matrix.name }}
     strategy:

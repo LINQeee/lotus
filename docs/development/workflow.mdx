@@ -59,7 +59,9 @@ The documentation task checks the handoff against the implementation and updates
 
 Hooks check formatting and includes in the staged snapshot before commit and outgoing commits before push. Both then run language and CLI tests from the **working tree**, which may differ from those snapshots. Any failure blocks the operation; hooks do not rewrite or stage files.
 
-Local hooks can be bypassed; use CI to enforce checks for all contributors.
+The `macOS · Full verification` CI job installs LLVM/Clang 22 and pinned IWYU, tests the verification wrapper and language runner, then runs `verify.mjs --full`. Its job summary records the checked commit and each available check result. For pull requests, the checkout tests the merge commit; the PR head is listed separately.
+
+The job uploads setup logs, tool versions, verification reports and individual language-test logs even when a step fails. Download the `macos-verification-<SHA>-<attempt>` artifact from the workflow run; logs are retained for 14 days. The other platform jobs check installation and CLI behavior.
 
 ## Repositories
 
