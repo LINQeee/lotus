@@ -43,6 +43,12 @@ Register new C files in the relevant CMake target. Formatting does not cover `.l
 `CLANG_FORMAT`, `IWYU_BINARY`, `LLVM_CONFIG` and `CMAKE` select tool locations. A custom IWYU installation needs matching `iwyu_tool.py` and `fix_includes.py` beside its binary. Script config paths are relative to the project root.
 </Accordion>
 
+## Implementation and documentation
+
+Handle feature implementation and documentation updates as separate tasks unless the request explicitly includes both. The implementation task changes code and tests. When user-facing behavior changes, its final report identifies the documentation still needed, affected pages, relevant code and verified examples or tests. Do not audit all documentation to prepare this handoff.
+
+The documentation task checks the handoff against the implementation and updates the relevant pages using the [documentation workflow](/development/documentation). Pending documentation does not block completion of a code-only task; report it as remaining work.
+
 ## Commit and push
 
 Hooks check formatting and includes in the staged snapshot before commit and outgoing commits before push. Both then run language and CLI tests from the **working tree**, which may differ from those snapshots. Any failure blocks the operation; hooks do not rewrite or stage files.

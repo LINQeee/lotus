@@ -26,6 +26,7 @@ npm-debug.log*
 .idea/
 *.md
 !README.md
+!/AGENTS.md
 /example/
 
 benchmarks

@@ -31,7 +31,7 @@ Source → Lexer → AST → Type checker → LLVM IR → Verify → Optimize
 1. Update syntax and AST only where needed.
 2. Define type and scope rules in the type checker.
 3. Generate IR consistent with those rules and string ownership.
-4. Add focused tests and update the relevant language page.
+4. Add focused tests and leave a [documentation handoff](/development/workflow#implementation-and-documentation) for a separate task, unless documentation is explicitly in scope.
 
 Verify execution and diagnostics, not just C compilation. For ABI changes, rebuild the compiler, runtime and native extensions together.
 
